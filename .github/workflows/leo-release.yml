@@ -1,0 +1,74 @@
+# OpenUtau-LEO: the GitHub bot makes the release page, so it doesn't name a person.
+#
+# How to use it:
+#   1. Put the release notes in Misc/release-notes/<version>.md (for example 0.3.84.md)
+#      and commit them together with the new version.
+#   2. Push a tag named leo-v<version>-omega (for example leo-v0.3.84-omega).
+#      Or, for a tag that already exists: Actions > "LEO release (bot)" > Run workflow.
+#   3. The bot makes a DRAFT release with the title and the notes.
+#      Open it (Releases > the draft > Edit), drag in the zip, then click Publish release.
+#
+# It only uses the GitHub command line tool that is already on the runner:
+# no outside actions, no secrets, nothing is built here.
+
+name: LEO release (bot)
+
+on:
+  push:
+    tags:
+      - "leo-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag, for example leo-v0.3.83-omega"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REF: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          case "$TAG" in
+            leo-v*-omega) ;;
+            *) echo "::error::The tag must look like leo-v0.3.84-omega (got: $TAG)"; exit 1 ;;
+          esac
+          VERSION="${TAG#leo-v}"
+          VERSION="${VERSION%-omega}"
+
+          if ! gh api "repos/$REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::The tag $TAG does not exist in $REPO. Push it first."
+            exit 1
+          fi
+
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Delete it first (keep the tag) if you want the bot to make it again."
+            exit 1
+          fi
+
+          NOTES="Misc/release-notes/$VERSION.md"
+          if ! gh api -H "Accept: application/vnd.github.raw" \
+                "repos/$REPO/contents/$NOTES?ref=$REF" > notes.md 2> /dev/null; then
+            echo "::error::Release notes not found: $NOTES (looked at commit $REF)."
+            exit 1
+          fi
+
+          gh release create "$TAG" \
+            --repo "$REPO" \
+            --verify-tag \
+            --draft \
+            --title "OpenUtau-LEO $VERSION omega" \
+            --notes-file notes.md
+
+          echo "Draft release made for $TAG. Open Releases, edit the draft, add the zip, then publish it." >> "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:OpenUtau.App.ViewModels"
              xmlns:c="using:OpenUtau.App.Controls"
-             x:Class="OpenUtau.App.Controls.NotePropertyExpression">
+             x:Class="OpenUtau.App.Controls.NotePropertyExpression"
+             x:DataType="vm:NotePropertyExpViewModel">
   <Grid ColumnDefinitions="132,7,50,20,*">
     <Label Content="{Binding Name}" Grid.Column="0" VerticalAlignment="Center" FontWeight="{Binding NameFontWeight}"/>
     <c:WorkspacePanelTextBox Classes="workspacePanelTextBox" Text="{Binding Value, Mode=OneWay}" Grid.Column="2" IsVisible="{Binding IsNumerical}" VerticalAlignment="Center" IsEnabled="{Binding IsNoteSelected}"
@@ -12,15 +13,9 @@
     <Slider Grid.Column="4" Classes="fader" Value="{Binding Value}" Minimum="{Binding Min}" Maximum="{Binding Max}"
             TickPlacement="BottomRight" TickFrequency="1" IsSnapToTickEnabled="true" IsVisible="{Binding IsNumerical}" VerticalAlignment="Center" IsEnabled="{Binding IsNoteSelected}"
             Name="slider"/>
-    <c:WorkspacePanelComboBox Grid.Column="1" Grid.ColumnSpan="4" Classes="workspacePanelCombo" ItemsSource="{Binding OptionItems}"
+    <c:WorkspacePanelComboBox Grid.Column="1" Grid.ColumnSpan="4" Classes="workspacePanelCombo" ItemsSource="{Binding Options}"
               SelectedIndex="{Binding SelectedOption}" MinWidth="120" IsVisible="{Binding IsOptions}" VerticalAlignment="Center" IsEnabled="{Binding IsNoteSelected}"
               IsDropDownOpen="{Binding DropDownOpen, Mode=OneWayToSource}"
-              Name="comboBox">
-      <c:WorkspacePanelComboBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:NotePropertyOptionItem">
-          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-        </DataTemplate>
-      </c:WorkspacePanelComboBox.ItemTemplate>
-    </c:WorkspacePanelComboBox>
+              Name="comboBox"/>
   </Grid>
 </UserControl>

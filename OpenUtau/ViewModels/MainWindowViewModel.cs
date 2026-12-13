@@ -2,11 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reactive;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using DynamicData.Binding;
 using OpenUtau.App;
@@ -15,7 +13,7 @@ using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -23,7 +21,6 @@ namespace OpenUtau.App.ViewModels {
         public UPart? Part { get; set; }
         public bool IsVoicePart => Part is UVoicePart;
         public bool IsWavePart => Part is UWavePart;
-        public bool CanCreateDoubleVocal { get; set; }
         public ReactiveCommand<UPart, RxVoid>? PartDeleteCommand { get; set; }
         public ReactiveCommand<UPart, RxVoid>? PartRenameCommand { get; set; }
         public ReactiveCommand<UPart, RxVoid>? PartGotoFileCommand { get; set; }
@@ -32,6 +29,20 @@ namespace OpenUtau.App.ViewModels {
         public ReactiveCommand<UPart, RxVoid>? PartMergeCommand { get; set; }
         public ReactiveCommand<UPart, RxVoid>? PartSplitCommand { get; set; }
         public IEnumerable<MenuItemViewModel> PartApplyPitchMenuItems { get; set; } = new List<MenuItemViewModel>();
+    }
+
+    public partial class WarningItem {
+        public string Key { get; }
+        public string Title { get; }
+        public string? Detail { get; }
+
+        public WarningItem(WarningNotification warning) {
+            Key = warning.Key;
+            Title = string.Format(ThemeManager.GetString(warning.TitleKey), warning.Args);
+            Detail = warning.DetailKey == null
+                ? null
+                : string.Format(ThemeManager.GetString(warning.DetailKey), warning.Args);
+        }
     }
 
     public partial class RecentFileInfo {
@@ -50,20 +61,6 @@ namespace OpenUtau.App.ViewModels {
         }
     }
 
-    public class WarningItem {
-        public string Key { get; }
-        public string Title { get; }
-        public string? Detail { get; }
-
-        public WarningItem(WarningNotification warning) {
-            Key = warning.Key;
-            Title = string.Format(ThemeManager.GetString(warning.TitleKey), warning.Args);
-            Detail = warning.DetailKey == null
-                ? null
-                : string.Format(ThemeManager.GetString(warning.DetailKey), warning.Args);
-        }
-    }
-
     public partial class MainWindowViewModel : ViewModelBase, ICmdSubscriber {
         DispatcherTimer? progressTextClearTimer;
         DispatcherTimer? progressSmoothTimer;
@@ -79,9 +76,7 @@ namespace OpenUtau.App.ViewModels {
         ///0: welcome page, 1: tracks page
         /// </summary>
         [Reactive] public partial int Page { get; set; } = 0;
-        // Public for welcome-page bindings (upstream #2410).
         public ObservableCollectionExtended<RecentFileInfo> RecentFiles { get; } = new ObservableCollectionExtended<RecentFileInfo>();
-        public ObservableCollectionExtended<RecentFileInfo> TemplateFiles { get; } = new ObservableCollectionExtended<RecentFileInfo>();
         [Reactive] public partial bool HasRecovery { get; set; } = false;
         [Reactive] public partial string RecoveryPath { get; set; } = String.Empty;
         [Reactive] public partial string RecoveryString { get; set; } = String.Empty;
@@ -100,7 +95,7 @@ namespace OpenUtau.App.ViewModels {
 
         [Reactive] public partial string ClearCacheHeader { get; set; }
         public bool ProjectSaved => !string.IsNullOrEmpty(DocManager.Inst.Project.FilePath) && DocManager.Inst.Project.Saved;
-        public string AppVersion => $"OpenUtau Lunai v{System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version}";
+        public string AppVersion => $"OpenUtau-LEO v{LeoVersion.Display}";
         [Reactive] public partial double Progress { get; set; }
         [Reactive] public partial string ProgressText { get; set; }
         [Reactive] public partial bool ShowPianoRoll { get; set; }
@@ -142,10 +137,7 @@ namespace OpenUtau.App.ViewModels {
             RecentFiles.AddRange(Preferences.Default.RecentFiles
                 .Select(file => new RecentFileInfo(file))
                 .OrderByDescending(f => f.LastWriteTime));
-            TemplateFiles.Clear();
             Directory.CreateDirectory(PathManager.Inst.TemplatesPath);
-            TemplateFiles.AddRange(Directory.GetFiles(PathManager.Inst.TemplatesPath, "*.ustx")
-                .Select(file => new RecentFileInfo(file)));
 
             // create async commands that consult the view's save prompt
             OpenRecentCommand = ReactiveCommand.CreateFromTask<string>(async file => {
@@ -171,8 +163,8 @@ namespace OpenUtau.App.ViewModels {
 
             this.WhenAnyValue(vm => vm.ShowPianoRoll)
                 .Subscribe(x => {
-                    PianoRollMaxHeight = x ? double.PositiveInfinity : 0.01;
-                    PianoRollMinHeight = x ? ViewConstants.PianoRollMinHeight : 0.01;
+                    PianoRollMaxHeight = x ? double.PositiveInfinity : 0;
+                    PianoRollMinHeight = x ? ViewConstants.PianoRollMinHeight : 0;
                     if (!x && PianoRollFullscreen) {
                         PianoRollFullscreen = false;
                     }
@@ -264,30 +256,23 @@ namespace OpenUtau.App.ViewModels {
           
             var args = Environment.GetCommandLineArgs();
             if (args.Length == 2 && File.Exists(args[1])) {
-                // Defer to OpenProject so version mismatch warns the same way as File→Open.
-                _ = OpenProjectAndShowPage(new[] { args[1] });
+                try {
+                    Core.Format.Formats.LoadProject(new string[] { args[1] });
+                    Page = 1;
+                    DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
+                } catch (Exception e) {
+                    var customEx = new MessageCustomizableException($"Failed to open file {args[1]}", $"<translate:errors.failed.openfile>: {args[1]}", e);
+                    DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
+                }
                 return;
             }
         }
 
-        async Task OpenProjectAndShowPage(string[] files) {
-            try {
-                await OpenProject(files);
-                Page = 1;
-            } catch (Exception e) {
-                var customEx = new MessageCustomizableException(
-                    $"Failed to open file {files.FirstOrDefault()}",
-                    $"<translate:errors.failed.openfile>: {files.FirstOrDefault()}",
-                    e);
-                DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
-            }
-        }
-
-        public async void NewProject() {
+        public void NewProject() {
             var defaultTemplate = Path.Combine(PathManager.Inst.TemplatesPath, "default.ustx");
             if (File.Exists(defaultTemplate)) {
                 try {
-                    await OpenProject(new[] { defaultTemplate });
+                    OpenProject(new[] { defaultTemplate });
                     DocManager.Inst.Project.Saved = false;
                     DocManager.Inst.Project.FilePath = string.Empty;
                     this.RaisePropertyChanged(nameof(Title));
@@ -301,62 +286,63 @@ namespace OpenUtau.App.ViewModels {
             DocManager.Inst.Recovered = false;
         }
 
+        /// <summary>A new project with the singer on its first track.</summary>
+        public void NewProjectWithSinger(USinger singer) {
+            NewProject();
+            var project = DocManager.Inst.Project;
+            if (project.tracks.Count == 0) {
+                TracksViewModel.AddTrack();
+            }
+            TrackHeaderViewModel.SelectSinger(project.tracks[0], singer);
+        }
+
+        /// <summary>
+        /// Makes the folder the additional singers folder and loads its singers. If no singers turn up,
+        /// returns false and goes back to the previous folder.
+        /// </summary>
+        public async Task<bool> UseSingerFolderAsync(string path) {
+            // Picking a singer's own folder is an easy mistake; its parent is the folder with singers.
+            if (File.Exists(Path.Combine(path, "character.txt"))) {
+                path = Directory.GetParent(path)?.FullName ?? path;
+            }
+            var previous = Preferences.Default.AdditionalSingerPath;
+            bool found = false;
+            try {
+                Preferences.Default.AdditionalSingerPath = path;
+                await Task.Run(() => SingerManager.Inst.SearchAllSingers());
+                found = SingerManager.Inst.Singers.Count > 0;
+            } finally {
+                if (!found) {
+                    Preferences.Default.AdditionalSingerPath = previous;
+                }
+            }
+            if (found) {
+                Preferences.Save();
+                DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
+            }
+            return found;
+        }
 
 
-        public async Task OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null, bool forceOpenNewer = false) {
+        public void OpenProject(string[] files, Core.Format.ProjectImportOptions? importOptions = null) {
             if (files == null) {
                 return;
             }
             DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "project"));
             try {
-                var lifetime = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
-                if (files.Any(DocManager.IsAutoSaveFile)) {
-                    if (lifetime?.MainWindow != null) {
-                        await MessageBox.Show(
-                            lifetime.MainWindow,
-                            ThemeManager.GetString("dialogs.autosave.warning.message"),
-                            ThemeManager.GetString("dialogs.autosave.warning.caption"),
-                            MessageBox.MessageBoxButtons.Ok);
-                    }
-                }
 
-                // forceOpenNewer is unused: Load always opens and adapts any ustx.
-                Core.Format.Formats.LoadProject(files, importOptions, forceOpenNewer: true);
+                Core.Format.Formats.LoadProject(files, importOptions);
                 DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
                 this.RaisePropertyChanged(nameof(Title));
-                await WarnIfUstxVersionMismatchAsync(lifetime?.MainWindow);
             } finally {
                 DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "project"));
             }
             DocManager.Inst.Recovered = false;
         }
 
-        /// <summary>
-        /// After a successful open, warn when the file's ustx_version differed from this build.
-        /// Opening itself is never blocked.
-        /// </summary>
-        static async Task WarnIfUstxVersionMismatchAsync(Window? owner) {
-            var project = DocManager.Inst.Project;
-            if (project?.openedFromUstxVersion is not Version from
-                || from == Core.Format.Ustx.kUstxVersion
-                || owner == null) {
-                return;
-            }
-            string message = string.Format(
-                ThemeManager.GetString("dialogs.project.versionmismatch.message"),
-                from,
-                Core.Format.Ustx.kUstxVersion,
-                project.FilePath ?? string.Empty);
-            await MessageBox.Show(
-                owner,
-                message,
-                ThemeManager.GetString("dialogs.project.versionmismatch.caption"),
-                MessageBox.MessageBoxButtons.Ok);
-        }
-
-        public async void OpenRecent(string file) {
+        public void OpenRecent(string file) {
             try {
-                await OpenProject(new string[] { file });
+                OpenProject(new string[] { file });
                 Page = 1;
             } catch (Exception e) {
                 var customEx = new MessageCustomizableException("Failed to open recent", "<translate:errors.failed.openfile>: recent project", e);
@@ -364,9 +350,9 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public async void OpenTemplate(string file) {
+        public void OpenTemplate(string file) {
             try {
-                await OpenProject(new string[] { file });
+                OpenProject(new string[] { file });
                 Page = 1;
                 DocManager.Inst.Project.Saved = false;
                 DocManager.Inst.Project.FilePath = string.Empty;
@@ -438,6 +424,16 @@ namespace OpenUtau.App.ViewModels {
                 DocManager.Inst.ExecuteCmd(new AddPartCommand(project, part));
             }
             DocManager.Inst.EndUndoGroup();
+        }
+
+        public void ClearWarnings(string? key = null) {
+            DocManager.Inst.ExecuteCmd(new ClearWarningsNotification(key));
+        }
+
+        private void RefreshWarnings() {
+            Warnings.Clear();
+            Warnings.AddRange(DocManager.Inst.Warnings.Select(w => new WarningItem(w)));
+            HasWarnings = Warnings.Count > 0;
         }
 
         public void RefreshOpenRecent() {
@@ -575,33 +571,19 @@ namespace OpenUtau.App.ViewModels {
                 }, DispatcherPriority.Background);
             } else if (cmd is WarningNotification || cmd is ClearWarningsNotification) {
                 RefreshWarnings();
-            } else if (cmd is PackagesChangedNotification) {
-                App.ReloadPackages();
             } else if (cmd is LoadProjectNotification loadProject) {
                 Preferences.AddRecentFileIfEnabled(loadProject.project.FilePath);
             } else if (cmd is SaveProjectNotification saveProject) {
                 Preferences.AddRecentFileIfEnabled(saveProject.Path);
-            } else if (cmd is PackagesChangedNotification) {
-                App.ReloadPackages();
             }
             SetUndoState();
             this.RaisePropertyChanged(nameof(Title));
         }
 
-        public void ClearWarnings(string? key = null) {
-            DocManager.Inst.ExecuteCmd(new ClearWarningsNotification(key));
-        }
-
-        private void RefreshWarnings() {
-            Warnings.Clear();
-            Warnings.AddRange(DocManager.Inst.Warnings.Select(w => new WarningItem(w)));
-            HasWarnings = Warnings.Count > 0;
-        }
-
         #endregion
 
         void ApplyProgressNotification(ProgressBarNotification progressBarNotification) {
-            ProgressText = ThemeManager.ExpandTranslateTags(progressBarNotification.Info);
+            ProgressText = progressBarNotification.Info;
             progressTextClearTimer?.Stop();
             progressTextClearTimer = null;
             if (progressBarNotification.AutoClearSeconds > 0) {

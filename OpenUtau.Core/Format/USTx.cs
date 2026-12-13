@@ -66,16 +66,13 @@ namespace OpenUtau.Core.Format {
             project.RegisterExpression(new UExpressionDescriptor("tone shift (curve)", SHFC, -1200, 1200, 0) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("tension (curve)", TENC, -100, 100, 0) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("voicing (curve)", VOIC, 0, 100, 100) { type = UExpressionType.Curve });
-            project.RegisterExpression(new UExpressionDescriptor("mouth opening (curve)", OPEC, 0, 100, 50) { type = UExpressionType.Curve });
-            project.RegisterExpression(new UExpressionDescriptor("voice color y", CLRY, false, new string[0]));
-            project.RegisterExpression(new UExpressionDescriptor("cross synthesis (curve)", XSY, 0, 100, 0) { type = UExpressionType.Curve });
-            project.RegisterExpression(new UExpressionDescriptor("growl (curve)", GRWC, 0, 100, 0) { type = UExpressionType.Curve });
             // DiffSinger curve defaults (always present; voice-color cl## synced per singer)
             project.RegisterExpression(new UExpressionDescriptor("velocity (curve)", DiffSinger.DiffSingerUtils.VELC, 0, 200, 100) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("energy (curve)", DiffSinger.DiffSingerUtils.ENE, -100, 100, 0) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("pitch expressiveness (curve)", DiffSinger.DiffSingerUtils.PEXP, 0, 100, 100) { type = UExpressionType.Curve });
-            project.RegisterExpression(new UExpressionDescriptor("vocoder pitch (curve)", DiffSinger.DiffSingerUtils.VPIT, -1200, 1200, 0) { type = UExpressionType.Curve });
-            project.RegisterExpression(new UExpressionDescriptor("acoustic f0 zero (curve)", DiffSinger.DiffSingerUtils.AF0Z, 0, 100, 0) { type = UExpressionType.Curve });
+            project.RegisterExpression(new UExpressionDescriptor("voice color y", CLRY, false, new string[0]));
+            project.RegisterExpression(new UExpressionDescriptor("cross synthesis (curve)", XSY, 0, 100, 0) { type = UExpressionType.Curve });
+            project.RegisterExpression(new UExpressionDescriptor("growl (curve)", GRWC, 0, 100, 0) { type = UExpressionType.Curve });
             // Absolute pitches in cents, for expression graphs: the pitch the DiffSinger pitch model rendered, and
             // the user's own pitch override.
             project.RegisterExpression(new UExpressionDescriptor("rendered pitch (masked curve)", RPIT, 2400, 10800, 6000) { type = UExpressionType.MaskedCurve });
@@ -135,57 +132,30 @@ namespace OpenUtau.Core.Format {
             try {
                 project.ustxVersion = kUstxVersion;
                 project.BeforeSave();
-                string tempPath = filePath + ".tmp";
-                File.WriteAllText(tempPath, Yaml.DefaultSerializer.Serialize(project), Encoding.UTF8);
-                File.Move(tempPath, filePath, true);
+                File.WriteAllText(filePath, Yaml.DefaultSerializer.Serialize(project), Encoding.UTF8);
                 project.AfterSave();
-                // In-place autosave writes the real project path; do not treat it as a recovery sidecar.
-                if (filePath != project.FilePath) {
-                    Preferences.Default.RecoveryPath = filePath;
-                    Preferences.Save();
-                }
+                Preferences.Default.RecoveryPath = filePath;
+                Preferences.Save();
             } catch (Exception ex) {
                 Log.Error(ex, $"Failed to autosave: {filePath}");
-                throw;
             }
         }
 
-        /// <param name="forceOpenNewer">
-        /// Ignored: any .ustx is always opened and upgraded/adapted to
-        /// <see cref="kUstxVersion"/>. Kept for call-site compatibility.
-        /// </param>
-        public static UProject Load(string filePath, bool forceOpenNewer = false) {
-            _ = forceOpenNewer;
+        public static UProject Load(string filePath) {
             string text = File.ReadAllText(filePath, Encoding.UTF8);
-            UProject project;
-            try {
-                project = Yaml.DefaultDeserializer.Deserialize<UProject>(text);
-            } catch (Exception ex) {
-                // Retry with a sanitized ustx_version if a date-like / odd value broke Version parsing.
-                string sanitized = SanitizeUstxVersionYaml(text);
-                if (ReferenceEquals(sanitized, text)) {
-                    throw;
-                }
-                Log.Warning(ex, "ustx deserialize failed; retrying with sanitized ustx_version ({Path})", filePath);
-                project = Yaml.DefaultDeserializer.Deserialize<UProject>(sanitized);
-            }
+            UProject project = Yaml.DefaultDeserializer.Deserialize<UProject>(text);
             AddDefaultExpressions(project);
             project.FilePath = filePath;
             project.Saved = true;
             project.AfterLoad();
             project.ValidateFull();
-            // Missing ustx_version → treat as oldest and run upgrade steps below.
-            // Never refuse to open: always convert to kUstxVersion and let the UI warn.
-            var fileVersion = project.ustxVersion ?? new Version(0, 0);
-            project.openedFromUstxVersion = fileVersion;
-            if (fileVersion > kUstxVersion) {
-                Log.Warning(
-                    "Opening project newer than this build supports (will adapt): file={FileVersion}, supported={SupportedVersion}, path={Path}",
-                    fileVersion, kUstxVersion, filePath);
-            } else if (fileVersion < kUstxVersion) {
-                Log.Information($"Upgrading project from {fileVersion} to {kUstxVersion}");
+            if (project.ustxVersion > kUstxVersion) {
+                throw new MessageCustomizableException($"Project file is newer than software: {filePath}", $"<translate:errors.failed.opennewerproject>:\n{filePath}", new FileFormatException("Project file is newer than software."));
             }
-            if (fileVersion < new Version(0, 4)) {
+            if (project.ustxVersion < kUstxVersion) {
+                Log.Information($"Upgrading project from {project.ustxVersion} to {kUstxVersion}");
+            }
+            if (project.ustxVersion < new Version(0, 4)) {
                 if (project.expressions.TryGetValue("acc", out var exp) && exp.name == "accent") {
                     project.expressions.Remove("acc");
                     exp.abbr = ATK;
@@ -202,7 +172,7 @@ namespace OpenUtau.Core.Format {
                     project.ValidateFull();
                 }
             }
-            if (fileVersion < new Version(0, 5)) {
+            if (project.ustxVersion < new Version(0, 5)) {
                 project.parts
                     .Where(part => part is UVoicePart)
                     .Select(part => part as UVoicePart)
@@ -212,14 +182,14 @@ namespace OpenUtau.Core.Format {
                     .ForEach(note => note.lyric = note.lyric.Replace("...", "+"));
                 project.ValidateFull();
             }
-            if (fileVersion < new Version(0, 6)) {
+            if (project.ustxVersion < new Version(0, 6)) {
 #pragma warning disable CS0612 // Type or member is obsolete
                 project.timeSignatures = new List<UTimeSignature> { new UTimeSignature(0, project.beatPerBar, project.beatUnit) };
                 project.tempos = new List<UTempo> { new UTempo(0, project.bpm) };
 #pragma warning restore CS0612 // Type or member is obsolete
                 project.ValidateFull();
             }
-            if (fileVersion < new Version(0, 7)) {
+            if (project.ustxVersion < new Version(0, 7)) {
                 var expSelectors = new UProject().expSelectors;
                 if (project.expSelectors.Length < expSelectors.Length) {
                     for (int i = 0; i < project.expSelectors.Length; i++) {
@@ -230,32 +200,6 @@ namespace OpenUtau.Core.Format {
             }
             project.ustxVersion = kUstxVersion;
             return project;
-        }
-
-        /// <summary>
-        /// If <c>ustx_version</c> is unparsable as <see cref="Version"/>, replace it with 0.0
-        /// so the rest of the project can still load.
-        /// </summary>
-        static string SanitizeUstxVersionYaml(string text) {
-            const string key = "ustx_version:";
-            int i = text.IndexOf(key, StringComparison.Ordinal);
-            if (i < 0) {
-                return text;
-            }
-            int valueStart = i + key.Length;
-            while (valueStart < text.Length && (text[valueStart] == ' ' || text[valueStart] == '\t')) {
-                valueStart++;
-            }
-            int valueEnd = valueStart;
-            while (valueEnd < text.Length && text[valueEnd] != '\r' && text[valueEnd] != '\n') {
-                valueEnd++;
-            }
-            string raw = text.Substring(valueStart, valueEnd - valueStart).Trim().Trim('"', '\'');
-            if (Version.TryParse(raw, out _)) {
-                return text;
-            }
-            Log.Warning("Replacing unparsable ustx_version {Raw} with 0.0", raw);
-            return text.Substring(0, valueStart) + "0.0" + text.Substring(valueEnd);
         }
     }
 }

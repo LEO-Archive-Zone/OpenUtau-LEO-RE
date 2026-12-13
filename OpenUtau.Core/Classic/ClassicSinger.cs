@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using OpenUtau.Core.Ustx;
 using Serilog;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 
 namespace OpenUtau.Classic {
@@ -112,7 +113,6 @@ namespace OpenUtau.Classic {
                 .Select(group => new KeyValuePair<Regex, USubbank[]>(new Regex(group.Key), group.ToArray()));
 
             var dummy = new USubbank[] { new USubbank(new Subbank()) };
-            
             foreach (var otoSet in voicebank.OtoSets) {
                 var uSet = new UOtoSet(otoSet, voicebank.BasePath);
                 d.otoSets.Add(uSet);
@@ -147,7 +147,7 @@ namespace OpenUtau.Classic {
             foreach (var oto in d.otoMap.Values) {
                 oto.SearchTerms.Add(oto.Alias.ToLowerInvariant().Replace(" ", ""));
                 try {
-                    oto.SearchTerms.Add(WanaKana.ToRomaji(oto.Alias).ToLowerInvariant().Replace(" ", ""));
+                    oto.SearchTerms.Add(KanaRomaji.ToRomaji(oto.Alias).ToLowerInvariant().Replace(" ", ""));
                 } catch { }
             }
 
@@ -166,7 +166,7 @@ namespace OpenUtau.Classic {
                 otoWatcher.Paused = false;
             }
         }
-
+        
         public void Dispose() {
             otoWatcher?.Dispose();
             otoWatcher = null;

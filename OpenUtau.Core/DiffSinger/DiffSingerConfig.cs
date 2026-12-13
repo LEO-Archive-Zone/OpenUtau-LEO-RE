@@ -50,10 +50,6 @@ namespace OpenUtau.Core.DiffSinger {
         public bool useVoicingEmbed = false;
         [Description("The acoustic model takes a tension curve.")]
         public bool useTensionEmbed = false;
-        [Description("The acoustic model takes a mouth opening curve.")]
-        public bool useMouthOpeningEmbed = false;
-        [Description("Acoustic model supports soft retake via ONNX inputs retake + gt_mel.")]
-        public bool useAcousticRetake = false;
         [Description("Data augmentation the acoustic model was trained with.")]
         public AugmentationArgs augmentationArgs;
         [Description("The models use continuous acceleration: max_depth is from 0 to 1 instead of steps out of 1000.")]
@@ -101,8 +97,6 @@ namespace OpenUtau.Core.DiffSinger {
         public bool predict_voicing = false;
         [Description("The variance model predicts tension.")]
         public bool predict_tension = false;
-        [Description("The variance model predicts mouth opening.")]
-        public bool predict_mouth_opening = false;
         [Description("The pitch model takes an expressiveness input.")]
         public bool use_expr = false;
         [Description("The pitch model takes which notes are rests.")]
@@ -125,7 +119,8 @@ namespace OpenUtau.Core.DiffSinger {
         public string mel_base = "10";
         [Description("Mel scale: slaney or htk. Must match the vocoder.")]
         public string mel_scale = "slaney";
-        [Description("Relative path to unvoiced phoneme list for acoustic F0 patch (default: dsunvoiced.yaml).")]
+        /// <summary>Relative path to unvoiced phoneme list for acoustic F0 patch (default: dsunvoiced.yaml).</summary>
+        [Description("Lunai: relative path to the unvoiced phoneme list used by the acoustic F0 patch.")]
         public string unvoiced_phonemes = "dsunvoiced.yaml";
 
         public float frameMs() {

@@ -92,117 +92,141 @@ namespace OpenUtau.Core.DiffSinger
             return 0;
         }
 
+        // LEO 0.3.83: the speaker embeds as plain arrays, [speaker][hidden]. The mixing below used
+        // NumSharp slices per frame, which made about half of all memory garbage while rendering.
+        float[][] embedsBySpeaker = null;
+        readonly object embedsLock = new object();
+
+        float[][] getEmbedsBySpeaker() {
+            lock (embedsLock) {
+                if (embedsBySpeaker == null) {
+                    var embeds = new float[dsConfig.speakers.Count][];
+                    for (int spkId = 0; spkId < embeds.Length; ++spkId) {
+                        embeds[spkId] = readSpeakerEmbed(dsConfig.speakers[spkId]);
+                    }
+                    embedsBySpeaker = embeds;
+                }
+                return embedsBySpeaker;
+            }
+        }
+
+        float[] readSpeakerEmbed(string speaker) {
+            string path = Path.Join(rootPath, speaker + ".emb");
+            if (!File.Exists(path)) {
+                throw new Exception($"Speaker embed file {path} not found");
+            }
+            using var reader = new BinaryReader(File.OpenRead(path));
+            var embed = new float[dsConfig.hiddenSize];
+            for (int i = 0; i < embed.Length; ++i) {
+                embed[i] = reader.ReadSingle();
+            }
+            return embed;
+        }
+
+        /// <summary>
+        /// Makes every frame's speaker weights add up to 1, in place. <paramref name="weights"/> holds
+        /// one row of <paramref name="speakers"/> weights per frame. A row above 1 is scaled down; a row
+        /// at or below 1 gives the rest to the frame's default speaker.
+        /// </summary>
+        public static void NormalizeSpeakerWeights(float[] weights, int speakers, IList<int> defaultSpeakerByFrame) {
+            int frames = weights.Length / speakers;
+            for (int f = 0; f < frames; ++f) {
+                int row = f * speakers;
+                // Summed in double and rounded to float, like Enumerable.Sum(float).
+                double total = 0;
+                for (int s = 0; s < speakers; ++s) {
+                    total += weights[row + s];
+                }
+                float sum = (float)total;
+                if (sum > 1) {
+                    for (int s = 0; s < speakers; ++s) {
+                        weights[row + s] /= sum;
+                    }
+                } else {
+                    weights[row + defaultSpeakerByFrame[f]] += 1 - sum;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Weighted sum of the speaker embeds for every frame: [frames x speakers] x [speakers x hidden].
+        /// </summary>
+        public static float[] MixSpeakerEmbeds(float[] weights, int speakers, float[][] embedsBySpeaker, int hiddenSize) {
+            int frames = weights.Length / speakers;
+            var result = new float[frames * hiddenSize];
+            for (int f = 0; f < frames; ++f) {
+                int outRow = f * hiddenSize;
+                for (int s = 0; s < speakers; ++s) {
+                    float w = weights[f * speakers + s];
+                    if (w == 0) {
+                        continue;
+                    }
+                    var embed = embedsBySpeaker[s];
+                    for (int h = 0; h < hiddenSize; ++h) {
+                        result[outRow + h] += w * embed[h];
+                    }
+                }
+            }
+            return result;
+        }
+
         //used by phonemizer (duration model)
         public Tensor<float> PhraseSpeakerEmbedByPhone(string[] speakerByPhone){
             var hiddenSize = dsConfig.hiddenSize;
-            var speakerEmbeds = getSpeakerEmbeds();
+            var speakers = dsConfig.speakers.Count;
+            var embeds = getEmbedsBySpeaker();
             var totalPhones = speakerByPhone.Length;
-            NDArray spkCurves = np.zeros<float>(totalPhones, dsConfig.speakers.Count);
-            foreach(int phoneId in Enumerable.Range(0,totalPhones)) {
+            var weights = new float[totalPhones * speakers];
+            for (int phoneId = 0; phoneId < totalPhones; ++phoneId) {
                 var spkId = getSpeakerIndexBySuffix(speakerByPhone[phoneId]);
-                spkCurves[phoneId, spkId] = 1;
+                weights[phoneId * speakers + spkId] = 1;
             }
-            var spkEmbedResult = np.dot(spkCurves, speakerEmbeds.T);
-            var spkEmbedTensor = new DenseTensor<float>(spkEmbedResult.ToArray<float>(), 
+            var spkEmbedTensor = new DenseTensor<float>(MixSpeakerEmbeds(weights, speakers, embeds, hiddenSize),
                 new int[] { totalPhones, hiddenSize })
                 .Reshape(new int[] { 1, totalPhones, hiddenSize });
             return spkEmbedTensor;
         }
 
-        /// <summary>
-        /// Pitch models destabilize when voice-color amounts exceed ~160%.
-        /// Acoustic/variance keep the full UI range; only pitch clamps here (no UI change).
-        /// </summary>
-        public const float PitchVoiceColorAmountMax = 1.6f;
-
         //used by variance, pitch and acoustic
-        public Tensor<float> PhraseSpeakerEmbedByFrame(
-                RenderPhrase phrase,
-                IList<int> durations,
-                float frameMs,
-                int totalFrames,
-                int headFrames,
-                int tailFrames,
-                float? maxSpeakerAmount = null,
-                bool useDefaultSpeakerOnly = false) {
+        public Tensor<float> PhraseSpeakerEmbedByFrame(RenderPhrase phrase, IList<int> durations, float frameMs, int totalFrames, int headFrames, int tailFrames){
             var singer = phrase.singer;
             var hiddenSize = dsConfig.hiddenSize;
-            var speakerEmbeds = getSpeakerEmbeds();
-            // Linear embed mix from the first vocal mode (usually "01: standard"), not CLR:
-            //   out = base + Σ a_i * (spk_i − base),  a = curve%/100, no L1 normalize.
-            //   a=0 → base, a=1 → pure target, a>1 → extrapolate past target.
-            // When all |a| ≈ 0, fall back to one-hot CLR / phoneme suffix so note-level
-            // voice color and "Default voice color for new notes" stay pure.
-            int baseSpkId = 0;
-            if (!useDefaultSpeakerOnly && singer.Subbanks != null && singer.Subbanks.Count > 0) {
-                baseSpkId = getSpeakerIndexBySuffix(singer.Subbanks[0].Suffix);
-            }
-            if (useDefaultSpeakerOnly) {
-                var flat = speakerEmbeds[":", baseSpkId].ToArray<float>();
-                var tiled = new float[totalFrames * hiddenSize];
-                for (int frameId = 0; frameId < totalFrames; frameId++) {
-                    flat.CopyTo(tiled.AsSpan(frameId * hiddenSize, hiddenSize));
-                }
-                return new DenseTensor<float>(tiled, new int[] { totalFrames, hiddenSize })
-                    .Reshape(new int[] { 1, totalFrames, hiddenSize });
-            }
+            var speakers = dsConfig.speakers.Count;
+            var embeds = getEmbedsBySpeaker();
+            //get default speaker for each padded segment
             var segments = DiffSingerUtils.PaddedSegments(phrase, frameMs, headFrames, tailFrames);
-            var defaultSpkByFrame = new List<int>();
+            var defaultSpkByFrame = new List<int>(totalFrames);
             var currentSpk = getSpeakerIndexBySuffix(phrase.phones[0].suffix);
             for (int i = 0; i < segments.Count; ++i) {
                 if (segments[i].PhoneIndex >= 0) {
                     currentSpk = getSpeakerIndexBySuffix(phrase.phones[segments[i].PhoneIndex].suffix);
                 }
-                defaultSpkByFrame.AddRange(Enumerable.Repeat(currentSpk, durations[i]));
+                for (int d = 0; d < durations[i]; ++d) {
+                    defaultSpkByFrame.Add(currentSpk);
+                }
             }
-            NDArray spkCurves = np.zeros<float>(totalFrames, dsConfig.speakers.Count);
+            //get speaker curves: one row of speaker weights per frame
+            var weights = new float[totalFrames * speakers];
             foreach(var curve in phrase.curves) {
                 if(IsVoiceColorCurve(curve.Item1,out int subBankId) && subBankId < singer.Subbanks.Count) {
                     var spkId = getSpeakerIndexBySuffix(singer.Subbanks[subBankId].Suffix);
-                    spkCurves[":", spkId] += DiffSingerUtils.SampleCurve(phrase, curve.Item2, 0, 
-                        frameMs, totalFrames, headFrames, tailFrames, x => x * 0.01f)
-                        .Select(f => (float)f).ToArray();
-                }
-            }
-
-            int speakerCount = dsConfig.speakers.Count;
-            var baseEmbed = speakerEmbeds[":", baseSpkId].ToArray<float>();
-            var result = new float[totalFrames * hiddenSize];
-            for (int frameId = 0; frameId < totalFrames; frameId++) {
-                var dest = result.AsSpan(frameId * hiddenSize, hiddenSize);
-                bool anyCurve = false;
-                for (int spk = 0; spk < speakerCount; spk++) {
-                    if (Math.Abs((float)spkCurves[frameId, spk]) >= 1e-8f) {
-                        anyCurve = true;
-                        break;
+                    var values = DiffSingerUtils.SampleCurve(phrase, curve.Item2, 0,
+                        frameMs, totalFrames, headFrames, tailFrames, x => x * 0.01f);
+                    if (values.Length != totalFrames) {
+                        throw new InvalidOperationException(
+                            $"Voice color curve has {values.Length} frames, expected {totalFrames}.");
                     }
-                }
-                if (!anyCurve) {
-                    // Pure note / default CLR when voice-color curves are idle.
-                    var clrEmbed = speakerEmbeds[":", defaultSpkByFrame[frameId]].ToArray<float>();
-                    clrEmbed.CopyTo(dest);
-                    continue;
-                }
-                baseEmbed.CopyTo(dest);
-                for (int spk = 0; spk < speakerCount; spk++) {
-                    if (spk == baseSpkId) {
-                        continue; // amount on base is always a no-op (spk − base = 0)
-                    }
-                    float amount = (float)spkCurves[frameId, spk];
-                    if (Math.Abs(amount) < 1e-8f) {
-                        continue;
-                    }
-                    if (maxSpeakerAmount is float cap && cap > 0) {
-                        amount = Math.Clamp(amount, -cap, cap);
-                    }
-                    var target = speakerEmbeds[":", spk].ToArray<float>();
-                    for (int j = 0; j < dest.Length; j++) {
-                        dest[j] += amount * (target[j] - baseEmbed[j]);
+                    for (int f = 0; f < totalFrames; ++f) {
+                        weights[f * speakers + spkId] += (float)values[f];
                     }
                 }
             }
-            return new DenseTensor<float>(result, new int[] { totalFrames, hiddenSize })
+            //standarization
+            NormalizeSpeakerWeights(weights, speakers, defaultSpkByFrame);
+            var spkEmbedTensor = new DenseTensor<float>(MixSpeakerEmbeds(weights, speakers, embeds, hiddenSize),
+                new int[] { totalFrames, hiddenSize })
                 .Reshape(new int[] { 1, totalFrames, hiddenSize });
+            return spkEmbedTensor;
         }
     }
 }

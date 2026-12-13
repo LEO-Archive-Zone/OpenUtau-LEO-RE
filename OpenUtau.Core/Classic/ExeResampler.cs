@@ -69,7 +69,7 @@ namespace OpenUtau.Classic {
             NoWrapperScript = ext != ".exe" && ext != ".bat";
             //Check if should use wine
             winePath = Preferences.Default.WinePath;
-            useWine = !string.IsNullOrEmpty(winePath) && !NoWrapperScript;
+            useWine =  !string.IsNullOrEmpty(winePath) && !NoWrapperScript;
             //Load Resampler Manifest
             Manifest = LoadManifest();
             //Make moresampler happy
@@ -88,7 +88,7 @@ namespace OpenUtau.Classic {
             string tmpFile = DoResamplerReturnsFile(args, logger);
             if (string.IsNullOrEmpty(tmpFile) || File.Exists(tmpFile)) {
                 using (var waveStream = Wave.OpenFile(tmpFile)) {
-                    return Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                    return Wave.GetMonoSamples(waveStream);
                 }
             }
             return new float[0];
@@ -105,7 +105,7 @@ namespace OpenUtau.Classic {
             logger.Information($" > [thread-{threadId}] {FilePath} {ArgParam}");
             string resamplerOutput;
             if (useWine) {
-                resamplerOutput = WineRunner.Run(winePath, FilePath, ArgParam, logger);
+                resamplerOutput = ProcessRunner.Run(winePath, $"{FilePath} {ArgParam}", logger);
             } else {
                 resamplerOutput = ProcessRunner.Run(FilePath, ArgParam, logger);
             }

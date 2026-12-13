@@ -27,7 +27,6 @@ namespace OpenUtau.Core.DiffSinger {
 
         static bool IsCurveEditCommand(UCommand command) {
             return command is SetCurveCommand ||
-                command is EraseCurveCommand ||
                 command is MergedSetCurveCommand ||
                 command is PasteCurveCommand ||
                 command is ClearCurveCommand;
@@ -100,7 +99,6 @@ namespace OpenUtau.Core.DiffSinger {
             }
             return updates;
         }
-
         public static void CancelAll() {
             lock (lockObj) {
                 foreach (var cts in pending.Values) {

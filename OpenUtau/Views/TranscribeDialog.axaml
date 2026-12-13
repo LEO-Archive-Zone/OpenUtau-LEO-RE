@@ -4,6 +4,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:c="using:OpenUtau.App.Controls"
         xmlns:pe="using:OpenUtau.Controls"
+        xmlns:vm="using:OpenUtau.App.ViewModels"
+        x:DataType="vm:TranscribeViewModel"
         mc:Ignorable="d" d:DesignWidth="380" d:DesignHeight="320"
         x:Class="OpenUtau.App.Views.TranscribeDialog"
         Icon="/Assets/open-utau.ico"
@@ -26,7 +28,7 @@
       <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
     </Style>
   </Window.Styles>
-  <Border Margin="{Binding $parent.WindowDecorationMargin}">
+  <Border Margin="{Binding $parent[Window].WindowDecorationMargin}">
     <StackPanel Margin="12" Spacing="8">
 
       <!-- Algorithm selection -->
@@ -65,7 +67,7 @@
                      Text="{DynamicResource dialogs.transcribe.rmvpe}"
                      VerticalAlignment="Center"
                      IsVisible="{Binding !RmvpeAvailable}"
-                     Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                     Foreground="{DynamicResource ForegroundBrushSecondary}"/>
         </Grid>
       </Panel>
 
@@ -155,7 +157,7 @@
       <!-- OK / Cancel -->
       <Grid ColumnDefinitions="*,8,*" Margin="0,4,0,0">
         <Button Grid.Column="0" Content="{DynamicResource button.apply}"
-                HorizontalAlignment="Stretch" Name="OkButton" Classes="dialogPrimary"
+                HorizontalAlignment="Stretch" Name="OkButton"
                 Click="OnOkClicked"
                 IsEnabled="{Binding CanRun}"/>
         <Button Grid.Column="2" Content="{DynamicResource button.cancel}"

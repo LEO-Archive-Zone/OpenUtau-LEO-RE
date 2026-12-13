@@ -1,30 +1,10 @@
-<!--Lunai overlay for ar-SA. Not managed by Crowdin.-->
+﻿<!--Lunai overlay for ar-SA. Not managed by Crowdin.-->
 <!--Professional UI translation of Lunai-only strings.-->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <system:String x:Key="context.part.generateharmonies">إنشاء توافقيات...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">إنشاء صوت مزدوج...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">إنشاء صوت مزدوج</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">جاري إنشاء صوت مزدوج</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">إنشاء صوت مزدوج</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Number of doubles</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Steps</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Clone the selected DiffSinger part onto a new track, then optionally randomize phoneme timings, warp the pitch curve, and blend a new pitch generation.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Generate DiffSinger pitch and add to existing curve</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">All steps are enabled by default. Turn off any step you want to skip.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Max offset (ticks)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Pitch expression (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Randomize phoneme timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Warp existing pitch curve to new timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Merging pitch curves...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Cloning track and part...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Done</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Building phonemes...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Building render phrases...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Generating DiffSinger pitch...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Randomizing phoneme timings and warping pitch...</system:String>
 
   <system:String x:Key="dialogs.about.close">إغلاق</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">يتم عرض قائمة المساهمين المضمّنة.</system:String>
@@ -47,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">تصدير سكربت DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.variance">معلمات التباين (Variance)</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">فعّل ذاكرة التخزين المؤقت لمصفوفات DiffSinger في التفضيلات لتصدير منحنيات معلمات التباين.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">إنشاء توافقيات</system:String>
+  <system:String x:Key="dialogs.harmony.caption">إنشاء التوافقيات</system:String>
   <system:String x:Key="dialogs.harmony.description">إنشاء مسارات توافقية جديدة من الجزء المحدد. تُنقَل النغمات دياتونيًا ضمن المفتاح المختار.</system:String>
   <system:String x:Key="dialogs.harmony.hint">كل صوت محدد ينشئ مسارًا جديدًا أسفل المصدر المصدر بنغمات منقولة. يُنسَخ المغني والإعدادات من مسار المصدر.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">أصوات التوافق</system:String>
@@ -151,7 +131,6 @@
   <system:String x:Key="phoneme.show.error">Alt + نقرة لعرض الخطأ بالكامل</system:String>
 
   <system:String x:Key="pianoroll.menu.part.generateharmonies">إنشاء توافقيات...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">إنشاء صوت مزدوج...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(قديم)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">توسيع لفة البيانو في النافذة</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">وضع التسجيل لـ TikTok</system:String>
@@ -270,6 +249,7 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">إظهار معاينة مسار الكاميرا</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">عتبة نصف النغمة</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">الموضع الرأسي للنغمة</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">إعادة أخذ محلية لطبقة DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">إظهار معاينة رقعة F0 الصوتية على لفة البيانو</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">استيفاء F0 للصوامت غير المجهورة في DiffSinger (تجريبي)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">بحث بالاسم أو المفتاح...</system:String>
@@ -390,7 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">إغلاق اللوحة</system:String>
   <system:String x:Key="workspace.panel.expressions">Project Expressions</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default voice color for new notes</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default color</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Open in expression panel</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.singer">المطرب</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.savedwith">حُفظ مع</system:String>

@@ -17,7 +17,7 @@ namespace OpenUtau.App.ViewModels {
 
         public IReadOnlyList<KeyOptionViewModel> KeyOptions { get; }
         [Reactive] public partial KeyOptionViewModel? SelectedKeyOption { get; set; }
-        [Reactive] public partial bool ThirdAbove { get; set; }
+        [Reactive] public partial bool ThirdAbove { get; set; } = true;
         [Reactive] public partial bool ThirdBelow { get; set; }
         [Reactive] public partial bool FifthAbove { get; set; }
         [Reactive] public partial bool FifthBelow { get; set; }
@@ -28,7 +28,6 @@ namespace OpenUtau.App.ViewModels {
         public GenerateHarmonyViewModel(UVoicePart part) {
             sourcePart = part;
             project = DocManager.Inst.Project;
-            ThirdAbove = true;
             var projectKey = MusicalKey.FromProject(project);
             var detected = KeySignatureHelper.DetectKeys(part.notes, 3);
             var detectedSet = detected.ToHashSet();

@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reactive.Linq;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -61,6 +62,7 @@ namespace OpenUtau.App.ViewModels {
             VibratoPresets = NotePresets.Default.VibratoPresets;
 
             this.WhenAnyValue(vm => vm.DefaultLyric)
+                .OfType<String>()
                     .Subscribe(defaultLyric => {
                         if(defaultLyric == null){
                             return;
@@ -69,6 +71,7 @@ namespace OpenUtau.App.ViewModels {
                         NotePresets.Save();
                     });
             this.WhenAnyValue(vm => vm.SplittedLyric)
+                .OfType<String>()
                     .Subscribe(splittedLyric => {
                         if(splittedLyric == null){
                             return;
@@ -146,7 +149,7 @@ namespace OpenUtau.App.ViewModels {
                         NotePresets.Save();
                     });
             this.WhenAnyValue(vm => vm.ApplyPortamentoPreset)
-                .WhereNotNull()
+                .OfType<NotePresets.PortamentoPreset>()
                 .Subscribe(portamentoPreset => {
                     if (portamentoPreset != null) {
                         CurrentPortamentoLength = portamentoPreset.PortamentoLength;
@@ -157,7 +160,7 @@ namespace OpenUtau.App.ViewModels {
                     }
                 });
             this.WhenAnyValue(vm => vm.ApplyVibratoPreset)
-                .WhereNotNull()
+                .OfType<NotePresets.VibratoPreset>()
                 .Subscribe(vibratoPreset => {
                     if (vibratoPreset != null) {
                         CurrentVibratoLength = Math.Max(0, Math.Min(100, vibratoPreset.VibratoLength));

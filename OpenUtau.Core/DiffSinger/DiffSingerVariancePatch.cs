@@ -136,13 +136,11 @@ namespace OpenUtau.Core.DiffSinger {
             var breathiness = ComposeEnabledChannel(previous.breathiness, predicted.breathiness, retakeMask, previous.totalFrames, ref channel, channelCount);
             var voicing = ComposeEnabledChannel(previous.voicing, predicted.voicing, retakeMask, previous.totalFrames, ref channel, channelCount);
             var tension = ComposeEnabledChannel(previous.tension, predicted.tension, retakeMask, previous.totalFrames, ref channel, channelCount);
-            var mouthOpening = ComposeEnabledChannel(previous.mouthOpening, predicted.mouthOpening, retakeMask, previous.totalFrames, ref channel, channelCount);
             return new VarianceResult {
                 energy = energy,
                 breathiness = breathiness,
                 voicing = voicing,
                 tension = tension,
-                mouthOpening = mouthOpening,
                 frameMs = predicted.frameMs,
                 headFrames = predicted.headFrames,
                 tailFrames = predicted.tailFrames,
@@ -199,13 +197,11 @@ namespace OpenUtau.Core.DiffSinger {
             bool predictEnergy,
             bool predictBreathiness,
             bool predictVoicing,
-            bool predictTension,
-            bool predictMouthOpening = false) {
+            bool predictTension) {
             return ChannelMatches(result.energy, predictEnergy, totalFrames) &&
                 ChannelMatches(result.breathiness, predictBreathiness, totalFrames) &&
                 ChannelMatches(result.voicing, predictVoicing, totalFrames) &&
-                ChannelMatches(result.tension, predictTension, totalFrames) &&
-                ChannelMatches(result.mouthOpening, predictMouthOpening, totalFrames);
+                ChannelMatches(result.tension, predictTension, totalFrames);
         }
 
         internal static bool IsCompatible(VarianceResult previous, VarianceResult current) {
@@ -213,8 +209,7 @@ namespace OpenUtau.Core.DiffSinger {
                 SameLength(previous.energy, current.energy) &&
                 SameLength(previous.breathiness, current.breathiness) &&
                 SameLength(previous.voicing, current.voicing) &&
-                SameLength(previous.tension, current.tension) &&
-                SameLength(previous.mouthOpening, current.mouthOpening);
+                SameLength(previous.tension, current.tension);
         }
 
         static bool ChannelMatches(float[]? values, bool enabled, int totalFrames) {
@@ -231,7 +226,6 @@ namespace OpenUtau.Core.DiffSinger {
                 breathiness = result.breathiness?.ToArray(),
                 voicing = result.voicing?.ToArray(),
                 tension = result.tension?.ToArray(),
-                mouthOpening = result.mouthOpening?.ToArray(),
                 frameMs = result.frameMs,
                 headFrames = result.headFrames,
                 tailFrames = result.tailFrames,

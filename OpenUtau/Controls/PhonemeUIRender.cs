@@ -18,23 +18,12 @@ namespace OpenUtau.App.Controls {
                 langCode = g2pPhonemizer.GetLangCode();
             } else if (track.Phonemizer is DiffSingerBasePhonemizer basePhonemizer) {
                 langCode = basePhonemizer.GetLangCode();
-            } else if (track.Phonemizer is DiffSingerRefinedPhonemizer refinedPhonemizer) {
-                langCode = refinedPhonemizer.GetLangCode();
             }
             return langCode;
         }
 
         public static bool IsDiffSingerTrack(UTrack? track) {
             return track?.Singer != null && track.Singer.Found && track.Singer.SingerType == USingerType.DiffSinger;
-        }
-
-        /// <summary>
-        /// Whether the open track's renderer uses Classic-style envelope handles.
-        /// DiffSinger / Enunu / Voicevox ignore envelopes and draw phoneme bars instead.
-        /// </summary>
-        public static bool SupportsPhonemeEnvelope(UVoicePart? part) {
-            var track = TrackForPart(part);
-            return track?.RendererSettings.Renderer?.SupportsPhonemeEnvelope ?? true;
         }
 
         /// <summary>
@@ -86,26 +75,11 @@ namespace OpenUtau.App.Controls {
             }
             return ("", phonemeText);
         }
-
-        public static bool HasActiveBlend(UPhoneme phoneme) {
-            return phoneme != null
-                && !string.IsNullOrWhiteSpace(phoneme.blendPhoneme)
-                && phoneme.blendWeight > 0;
-        }
-
-        /// <summary>Phoneme-only display text (lang tag stripped), e.g. ja/sh → sh.</summary>
-        public static string DisplayPhonemeOnly(string? phonemeText, string? langCode) {
-            if (string.IsNullOrWhiteSpace(phonemeText)) {
-                return string.Empty;
-            }
-            return SplitTagAndPhoneme(phonemeText.Trim(), langCode).phonemeOnly;
-        }
-
         //Calculates the position of a phoneme alias on a piano roll view, 
         //considering factors like tick width, phoneme text, and text layout. 
         //It returns the x-coordinate and text y-coordinate of the alias
-        public static (double textX, double textY, Size size, TextLayout textLayout) 
-            AliasPosition(NotesViewModel viewModel, UPhoneme phoneme, string? langCode, ref double lastTextEndX, ref bool raiseText){
+        public static (double textX, double textY, Size size, TextLayout textLayout)
+            AliasPosition(NotesViewModel viewModel, UPhoneme phoneme, string? langCode, ref double lastTextEndX, ref bool raiseText) {
 
             string phonemeText = !string.IsNullOrEmpty(phoneme.phonemeMapped) ? phoneme.phonemeMapped : phoneme.phoneme;
             var track = TrackForPart(viewModel.Part);
@@ -117,8 +91,7 @@ namespace OpenUtau.App.Controls {
             }
             var x = viewModel.TickToneToPoint(phoneme.position, 0).X;
             var bold = phoneme.phoneme != phoneme.rawPhoneme;
-            var textLayout = TextLayoutCache.Get(phonemeText, ThemeManager.ForegroundBrush!, 12, bold,
-                useUiFont: Preferences.Default.UseUiFontForNotes);
+            var textLayout = TextLayoutCache.Get(phonemeText, ThemeManager.ForegroundBrush!, 12, bold);
             if (x < lastTextEndX) {
                 raiseText = !raiseText;
             } else {

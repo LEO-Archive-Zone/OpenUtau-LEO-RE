@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls.Primitives;
@@ -9,6 +8,7 @@ using OpenUtau.App;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     class TickBackground : TemplatedControl {
@@ -85,7 +85,6 @@ namespace OpenUtau.App.Controls {
         private int _snapDiv;
         private ObservableCollection<int>? _snapTicks;
         private bool _showBar = true;
-        private readonly List<int> _snapScratch = new();
 
         private Pen penBar = null!;
         private Pen penBeatUnit = null!;
@@ -96,15 +95,15 @@ namespace OpenUtau.App.Controls {
             MessageBus.Current.Listen<ThemeChangedEvent>()
                 .Subscribe(_ => {
                     RebuildPens();
-                    CoalescedInvalidate.Request(this);
+                    InvalidateVisual();
                 });
             MessageBus.Current.Listen<TickGridLinesStyleChangedEvent>()
                 .Subscribe(_ => {
                     RebuildPens();
-                    CoalescedInvalidate.Request(this);
+                    InvalidateVisual();
                 });
             MessageBus.Current.Listen<TimeAxisChangedEvent>()
-                .Subscribe(_ => CoalescedInvalidate.Request(this));
+                .Subscribe(e => InvalidateVisual());
         }
 
         void RebuildPens() {
@@ -147,7 +146,7 @@ namespace OpenUtau.App.Controls {
                 change.Property == TickOffsetProperty ||
                 change.Property == SnapDivProperty ||
                 change.Property == ShowBarProperty) {
-                CoalescedInvalidate.Request(this);
+                InvalidateVisual();
             }
         }
 
@@ -167,12 +166,17 @@ namespace OpenUtau.App.Controls {
             double leftTick = TickOffset + TickOrigin;
             double rightTick = TickOffset + TickOrigin + Bounds.Width / TickWidth;
 
-            // From the bar at the left of the view: the piano roll can show the track before the open part.
-            project.timeAxis.TickPosToBarBeat(Math.Max(0, (int)Math.Floor(leftTick)), out int bar, out int beat, out int remainingTicks);
+            project.timeAxis.TickPosToBarBeat(TickOrigin, out int bar, out int beat, out int remainingTicks);
+            if (bar > 0) {
+                bar--;
+            }
             int barTick = project.timeAxis.BarBeatToTickPos(bar, 0);
-            _snapScratch.Clear();
+            // Avalonia 12 still renders hidden controls; a hidden grid keeps the width it had when it was
+            // hidden, so it must not refill the shared snap list (it would cut it short).
+            var snapTicks = IsEffectivelyVisible ? SnapTicks : null;
+            snapTicks?.Clear();
             while (barTick <= rightTick) {
-                _snapScratch.Add(barTick);
+                snapTicks?.Add(barTick);
                 double x = Math.Round(barTick * TickWidth - pixelOffset) + 0.5;
                 double y = -0.5;
                 if (showBar) {
@@ -198,7 +202,7 @@ namespace OpenUtau.App.Controls {
                 }
                 if (nextBarTick > leftTick) {
                     for (int tick = barTick + ticksPerLine; tick < nextBarTick; tick += ticksPerLine) {
-                        _snapScratch.Add(tick);
+                        snapTicks?.Add(tick);
                         project.timeAxis.TickPosToBarBeat(tick, out int snapBar, out int snapBeat, out int snapRemainingTicks);
                         var pen = snapRemainingTicks != 0 ? penDanshed : penBeatUnit;
                         x = Math.Round(tick * TickWidth - pixelOffset) + 0.5;
@@ -208,8 +212,7 @@ namespace OpenUtau.App.Controls {
                 barTick = nextBarTick;
                 bar++;
             }
-            _snapScratch.Add(barTick);
-            ReplaceSnapTicks(_snapScratch);
+            snapTicks?.Add(barTick);
 
             if (showBar) {
                 foreach (var tempo in project.tempos) {
@@ -230,33 +233,6 @@ namespace OpenUtau.App.Controls {
                         textLayout.Draw(context, new Point());
                     }
                 }
-            }
-        }
-
-        /// <summary>
-        /// Avoid ObservableCollection Clear/Add spam on every paint when the grid
-        /// did not change — subscribers (snap) otherwise churn on scroll.
-        /// </summary>
-        void ReplaceSnapTicks(List<int> source) {
-            var target = SnapTicks;
-            if (target == null) {
-                return;
-            }
-            if (target.Count == source.Count) {
-                bool same = true;
-                for (int i = 0; i < source.Count; i++) {
-                    if (target[i] != source[i]) {
-                        same = false;
-                        break;
-                    }
-                }
-                if (same) {
-                    return;
-                }
-            }
-            target.Clear();
-            for (int i = 0; i < source.Count; i++) {
-                target.Add(source[i]);
             }
         }
     }

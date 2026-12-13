@@ -24,6 +24,95 @@ namespace OpenUtau.Api {
             this.glideSymbols = glideSymbols;
         }
 
+        // LEO 0.3.83: a compact binary copy of a finished dictionary, so huge DiffSinger
+        // dictionaries (tens of MB of YAML, ~10 s to parse) load in a fraction of a second
+        // the next time. Phonemes are stored as indexes into the symbol list, so the loaded
+        // dictionary shares one string per symbol.
+
+        /// <summary>Writes this dictionary exactly as it is: symbols, glides and every entry.</summary>
+        internal void WriteBinary(BinaryWriter writer) {
+            var symbols = phonemeSymbols.Keys.ToArray();
+            var index = new Dictionary<string, int>(symbols.Length);
+            writer.Write7BitEncodedInt(symbols.Length);
+            for (int i = 0; i < symbols.Length; ++i) {
+                index[symbols[i]] = i;
+                writer.Write(symbols[i]);
+                writer.Write(phonemeSymbols[symbols[i]]);
+            }
+            writer.Write7BitEncodedInt(glideSymbols.Count);
+            foreach (var glide in glideSymbols) {
+                writer.Write(glide);
+            }
+            var stack = new Stack<TrieNode>();
+            stack.Push(root);
+            while (stack.Count > 0) {
+                var node = stack.Pop();
+                if (node.symbols == null) {
+                    writer.Write7BitEncodedInt(0);
+                } else {
+                    // Count + 1, so 0 can mean "no entry ends here".
+                    writer.Write7BitEncodedInt(node.symbols.Length + 1);
+                    foreach (var symbol in node.symbols) {
+                        if (!index.TryGetValue(symbol, out int i)) {
+                            throw new InvalidDataException($"Entry uses unknown symbol \"{symbol}\".");
+                        }
+                        writer.Write7BitEncodedInt(i);
+                    }
+                }
+                writer.Write7BitEncodedInt(node.children.Count);
+                // Children are written in this order and read back in the same order (depth first).
+                var children = node.children.ToArray();
+                foreach (var pair in children) {
+                    writer.Write((ushort)pair.Key);
+                }
+                for (int c = children.Length - 1; c >= 0; --c) {
+                    stack.Push(children[c].Value);
+                }
+            }
+        }
+
+        /// <summary>Reads a dictionary written by <see cref="WriteBinary"/>.</summary>
+        internal static G2pDictionary ReadBinary(BinaryReader reader) {
+            int symbolCount = reader.Read7BitEncodedInt();
+            var symbols = new string[symbolCount];
+            var phonemeSymbols = new Dictionary<string, bool>(symbolCount);
+            for (int i = 0; i < symbolCount; ++i) {
+                symbols[i] = reader.ReadString();
+                phonemeSymbols[symbols[i]] = reader.ReadBoolean();
+            }
+            int glideCount = reader.Read7BitEncodedInt();
+            var glideSymbols = new HashSet<string>(glideCount);
+            for (int i = 0; i < glideCount; ++i) {
+                glideSymbols.Add(reader.ReadString());
+            }
+            var root = new TrieNode();
+            var stack = new Stack<TrieNode>();
+            stack.Push(root);
+            while (stack.Count > 0) {
+                var node = stack.Pop();
+                int symbolsPlusOne = reader.Read7BitEncodedInt();
+                if (symbolsPlusOne > 0) {
+                    var entry = new string[symbolsPlusOne - 1];
+                    for (int i = 0; i < entry.Length; ++i) {
+                        entry[i] = symbols[reader.Read7BitEncodedInt()];
+                    }
+                    node.symbols = entry;
+                }
+                int childCount = reader.Read7BitEncodedInt();
+                if (childCount > 0) {
+                    var children = new TrieNode[childCount];
+                    for (int c = 0; c < childCount; ++c) {
+                        children[c] = new TrieNode();
+                        node.children.Add((char)reader.ReadUInt16(), children[c]);
+                    }
+                    for (int c = childCount - 1; c >= 0; --c) {
+                        stack.Push(children[c]);
+                    }
+                }
+            }
+            return new G2pDictionary(root, phonemeSymbols, glideSymbols);
+        }
+
         public bool IsValidSymbol(string symbol) {
             return phonemeSymbols.ContainsKey(symbol);
         }

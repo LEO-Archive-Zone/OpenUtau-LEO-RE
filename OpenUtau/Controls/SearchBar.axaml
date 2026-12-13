@@ -4,7 +4,9 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:OpenUtau.App.ViewModels"
              xmlns:c="using:OpenUtau.App.Controls"
-             x:Class="OpenUtau.App.Controls.SearchBar" Focusable="False">
+             x:Class="OpenUtau.App.Controls.SearchBar"
+             x:DataType="vm:SearchNoteViewModel"
+             Focusable="False">
   <UserControl.Styles>
     <Style Selector="Button.searchBarButton">
       <Setter Property="Background" Value="Transparent"/>

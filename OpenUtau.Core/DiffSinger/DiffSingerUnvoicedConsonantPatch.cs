@@ -5,11 +5,13 @@ using OpenUtau.Core.Render;
 using OpenUtau.Core.Util;
 
 namespace OpenUtau.Core.DiffSinger {
-    readonly struct UnvoicedFrameRange {
+    // Lunai 0.2.1 kept this in DiffSingerVariancePatch.cs; upstream 0.1.576 rewrote that
+    // file without it, and only this patch still uses it.
+    internal readonly struct VariancePatchRange {
         public readonly int start;
         public readonly int end;
 
-        public UnvoicedFrameRange(int start, int end) {
+        public VariancePatchRange(int start, int end) {
             this.start = start;
             this.end = end;
         }
@@ -29,9 +31,7 @@ namespace OpenUtau.Core.DiffSinger {
                 || singer.unvoicedPhonemes.Count == 0) {
                 return;
             }
-            var phonemes = DiffSingerUtils.PaddedSegments(
-                    phrase, frameMs, DiffSingerUtils.headFrames, DiffSingerUtils.tailFrames)
-                .Select(s => s.Phoneme).ToArray();
+            var phonemes = phrase.phones.Select(p => p.phoneme).ToArray();
             ApplyAcousticF0(phonemes, durations, frameMs, f0, singer.unvoicedPhonemes);
         }
 
@@ -39,7 +39,10 @@ namespace OpenUtau.Core.DiffSinger {
         public static bool TryBuildAcousticF0Preview(RenderPhrase phrase, out float frameMs, out float[] acousticF0Hz) {
             frameMs = 0f;
             acousticF0Hz = Array.Empty<float>();
-            if (phrase.singer is not DiffSingerSinger singer || singer.unvoicedPhonemes.Count == 0) {
+            // Every DiffSinger voicebank: the pitch the acoustic model gets. The unvoiced consonant fix is added
+            // only where it applies (setting on and the voicebank lists its unvoiced phonemes, dsunvoiced.yaml);
+            // elsewhere this is the plain acoustic pitch.
+            if (phrase.singer is not DiffSingerSinger singer) {
                 return false;
             }
             try {
@@ -52,8 +55,7 @@ namespace OpenUtau.Core.DiffSinger {
                 acousticF0Hz = DiffSingerUtils.SampleCurve(
                     phrase, phrase.pitches, 0, frameMs, totalFrames, headFrames, tailFrames,
                     x => MusicMath.ToneToFreq(x * 0.01)).Select(f => (float)f).ToArray();
-                var phonemes = DiffSingerUtils.PaddedSegments(phrase, frameMs, headFrames, tailFrames)
-                    .Select(s => s.Phoneme).ToArray();
+                var phonemes = phrase.phones.Select(p => p.phoneme).ToArray();
                 ApplyAcousticF0(phonemes, durations, frameMs, acousticF0Hz, singer.unvoicedPhonemes);
                 return acousticF0Hz.Length > 0;
             } catch {
@@ -77,7 +79,7 @@ namespace OpenUtau.Core.DiffSinger {
             ApplyInterpolation(f0, ranges, frameMs);
         }
 
-        static void ApplyInterpolation(float[] f0, IReadOnlyList<UnvoicedFrameRange> ranges, float frameMs) {
+        static void ApplyInterpolation(float[] f0, IReadOnlyList<VariancePatchRange> ranges, float frameMs) {
             int crossfadeFrames = Math.Clamp((int)Math.Round(CrossfadeMs / frameMs), 1, 20);
             var weights = BuildWeights(f0.Length, ranges, crossfadeFrames);
             foreach (var range in ranges) {
@@ -98,60 +100,36 @@ namespace OpenUtau.Core.DiffSinger {
             }
         }
 
-        internal static List<UnvoicedFrameRange> FindTargetPhoneRanges(
+        internal static List<VariancePatchRange> FindTargetPhoneRanges(
             IReadOnlyList<string> phonemes,
             IReadOnlyList<int> durations,
             IReadOnlySet<string> targetPhonemes) {
-            var ranges = new List<UnvoicedFrameRange>();
-            if (phonemes.Count == 0 || targetPhonemes.Count == 0) {
+            var ranges = new List<VariancePatchRange>();
+            if (phonemes.Count == 0 || durations.Count < phonemes.Count + 2 || targetPhonemes.Count == 0) {
                 return ranges;
             }
-            // Segment-aligned: phonemes length matches durations (includes SP gaps).
-            if (phonemes.Count == durations.Count) {
-                int frame = 0;
-                int runStart = -1;
-                for (int i = 0; i < phonemes.Count; ++i) {
-                    int start = frame;
-                    frame += durations[i];
-                    if (targetPhonemes.Contains(phonemes[i])) {
-                        if (runStart < 0) {
-                            runStart = start;
-                        }
-                    } else if (runStart >= 0) {
-                        ranges.Add(new UnvoicedFrameRange(runStart, start));
-                        runStart = -1;
-                    }
-                }
-                if (runStart >= 0) {
-                    ranges.Add(new UnvoicedFrameRange(runStart, frame));
-                }
-                return ranges;
-            }
-            // Legacy layout: [head] + phones + [tail]
-            if (durations.Count < phonemes.Count + 2) {
-                return ranges;
-            }
-            int legacyFrame = durations[0];
-            int legacyRunStart = -1;
+            int frame = durations[0];
+            int runStart = -1;
             for (int phoneIndex = 0; phoneIndex < phonemes.Count; ++phoneIndex) {
-                int start = legacyFrame;
-                legacyFrame += durations[phoneIndex + 1];
+                int start = frame;
+                frame += durations[phoneIndex + 1];
                 if (targetPhonemes.Contains(phonemes[phoneIndex])) {
-                    if (legacyRunStart < 0) {
-                        legacyRunStart = start;
+                    if (runStart < 0) {
+                        runStart = start;
                     }
-                } else if (legacyRunStart >= 0) {
-                    ranges.Add(new UnvoicedFrameRange(legacyRunStart, start));
-                    legacyRunStart = -1;
+                } else if (runStart >= 0) {
+                    ranges.Add(new VariancePatchRange(runStart, start));
+                    runStart = -1;
                 }
             }
-            if (legacyRunStart >= 0) {
-                ranges.Add(new UnvoicedFrameRange(legacyRunStart, legacyFrame));
+            if (runStart >= 0) {
+                ranges.Add(new VariancePatchRange(runStart, frame));
             }
             return ranges;
         }
 
-        static float[] BuildWeights(int length, IReadOnlyList<UnvoicedFrameRange> ranges, int crossfadeFrames) {
+        // Copied from Lunai 0.2.1's DiffSingerVariancePatch (upstream 0.1.576 rewrote that file).
+        internal static float[] BuildWeights(int length, IReadOnlyList<VariancePatchRange> ranges, int crossfadeFrames) {
             var weights = new float[length];
             foreach (var range in ranges) {
                 int start = Math.Clamp(range.start, 0, length);

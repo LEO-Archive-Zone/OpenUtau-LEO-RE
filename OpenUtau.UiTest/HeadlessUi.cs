@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
@@ -50,6 +51,26 @@ namespace OpenUtau.UiTest {
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
+        }
+
+        /// <summary>
+        /// Closes a main window, stops its timers and disconnects all view models from the project.
+        /// The app ends with its main window, but here the closed ones would go on for the whole run and
+        /// open every later test's part, until updating them takes longer than the 15 ms between two
+        /// ticks and <see cref="Flush"/> never returns.
+        /// </summary>
+        public static void CloseMainWindow(Window main) {
+            main.Close();
+            foreach (var field in main.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance)) {
+                if (field.GetValue(main) is DispatcherTimer timer) {
+                    timer.Stop();
+                }
+            }
+            var subscribers = (List<ICmdSubscriber>)typeof(DocManager)
+                .GetField("subscribers", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(DocManager.Inst)!;
+            foreach (var closed in subscribers.FindAll(s => s.GetType().Assembly == main.GetType().Assembly)) {
+                DocManager.Inst.RemoveSubscriber(closed);
+            }
         }
 
         /// <summary>

@@ -1,9 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenUtau.Core.DiffSinger;
 using OpenUtau.Core.Ustx;
-using Serilog;
 using FormatUstx = OpenUtau.Core.Format.Ustx;
 
 namespace OpenUtau.Core.Util {
@@ -26,13 +24,7 @@ namespace OpenUtau.Core.Util {
             if (renderer == null) {
                 return false;
             }
-            UExpressionDescriptor[] suggestions;
-            try {
-                suggestions = renderer.GetSuggestedExpressions(track.Singer, track.RendererSettings);
-            } catch (Exception e) {
-                Log.Error(e, "GetSuggestedExpressions failed for track {Track}", track.TrackName);
-                return false;
-            }
+            var suggestions = renderer.GetSuggestedExpressions(track.Singer, track.RendererSettings);
             if (suggestions == null || suggestions.Length == 0) {
                 return false;
             }

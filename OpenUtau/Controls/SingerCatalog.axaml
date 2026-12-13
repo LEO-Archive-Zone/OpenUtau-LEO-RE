@@ -1,0 +1,355 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:OpenUtau.App.ViewModels"
+             xmlns:c="using:OpenUtau.App.Controls"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="500"
+             x:Class="OpenUtau.App.Controls.SingerCatalog"
+             x:DataType="vm:SingerCatalogViewModel">
+  <UserControl.Resources>
+    <SolidColorBrush x:Key="CatalogAccentBrush" Color="#8B7BF0"/>
+    <SolidColorBrush x:Key="CatalogAccentHoverBrush" Color="#9D8FF5"/>
+    <SolidColorBrush x:Key="CatalogVersionBrush" Color="#8B7BF0" Opacity="0.28"/>
+    <SolidColorBrush x:Key="CatalogStarBrush" Color="#FFC107"/>
+    <SolidColorBrush x:Key="CatalogStarBackBrush" Color="#141418" Opacity="0.75"/>
+    <StreamGeometry x:Key="CatalogStarOutline">M7.00,8.91L4.50,10.42L5.16,7.57L2.95,5.65L5.86,5.41L7.00,2.72L8.14,5.41L11.05,5.65L8.84,7.57L9.50,10.42M13.65,4.82L8.87,4.40L7.00,0.00L5.13,4.40L0.35,4.82L3.97,7.96L2.89,12.64L7.00,10.16L11.11,12.64L10.02,7.96L13.65,4.82Z</StreamGeometry>
+    <StreamGeometry x:Key="CatalogStarFilled">M7.00,10.16L11.11,12.64L10.02,7.96L13.65,4.82L8.87,4.40L7.00,0.00L5.13,4.40L0.35,4.82L3.97,7.96L2.89,12.64L7.00,10.16Z</StreamGeometry>
+    <!-- The picture, or the first letter of the name on a colored tile. -->
+    <DataTemplate x:Key="CatalogPicture" x:DataType="vm:SingerCatalogItemViewModel">
+      <Panel>
+        <Border Background="{Binding LetterBrush}" CornerRadius="6"
+                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}">
+          <Grid RowDefinitions="20*,60*,20*">
+            <Viewbox Grid.Row="1">
+              <TextBlock Text="{Binding Letter}" Foreground="White" FontWeight="SemiBold" FontSize="30"/>
+            </Viewbox>
+          </Grid>
+        </Border>
+        <Border Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" CornerRadius="6" ClipToBounds="True"
+                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Image Source="{Binding Avatar}" Stretch="UniformToFill"
+                 RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        </Border>
+      </Panel>
+    </DataTemplate>
+    <DataTemplate x:Key="CatalogListItem" x:DataType="vm:SingerCatalogItemViewModel">
+      <Button Classes="catalogItem row" Classes.hiddenSinger="{Binding IsHidden}"
+              Click="ItemClicked" ContextRequested="ItemContextRequested">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+          <ContentControl Grid.Column="0" Width="38" Height="38" Content="{Binding}"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                          ContentTemplate="{StaticResource CatalogPicture}"/>
+          <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Classes="singerName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+            <TextBlock Classes="singerType" Text="{Binding TypeLabel}"/>
+          </StackPanel>
+          <Border Grid.Column="2" Classes="version" IsVisible="{Binding HasVersion}" Margin="0,0,8,0">
+            <TextBlock Text="{Binding VersionLabel}"/>
+          </Border>
+          <Border Grid.Column="3" Classes="star" Classes.on="{Binding IsFavourite}"
+                  ToolTip.Tip="{DynamicResource tracks.favorite}" PointerPressed="StarPressed">
+            <Path/>
+          </Border>
+        </Grid>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="CatalogCardItem" x:DataType="vm:SingerCatalogItemViewModel">
+      <Button Classes="catalogItem card" Classes.hiddenSinger="{Binding IsHidden}"
+              Click="ItemClicked" ContextRequested="ItemContextRequested">
+        <StackPanel>
+          <Panel>
+            <c:SquareDecorator>
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CatalogPicture}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </c:SquareDecorator>
+            <Border Classes="star onPicture" Classes.on="{Binding IsFavourite}"
+                    ToolTip.Tip="{DynamicResource tracks.favorite}" PointerPressed="StarPressed">
+              <Path/>
+            </Border>
+          </Panel>
+          <TextBlock Classes="singerName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" Margin="2,7,2,0"/>
+          <TextBlock Classes="singerType" Text="{Binding TypeLabel}" Margin="2,1,2,0"/>
+          <Border Classes="version" IsVisible="{Binding HasVersion}" Margin="2,5,2,1" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding VersionLabel}"/>
+          </Border>
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="Button.catalogItem">
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <!-- Not the app-wide button height. -->
+      <Setter Property="Height" Value="NaN"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Padding" Value="5"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+      <Style Selector="^.row">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+      </Style>
+      <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource PianoRollSideHoverBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource CatalogAccentBrush}"/>
+      </Style>
+      <Style Selector="^:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource CatalogAccentBrush}"/>
+      </Style>
+      <Style Selector="^.hiddenSinger">
+        <Setter Property="Opacity" Value="0.45"/>
+      </Style>
+    </Style>
+    <Style Selector="TextBlock.singerName">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="TextWrapping" Value="NoWrap"/>
+    </Style>
+    <Style Selector="TextBlock.singerType">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Opacity" Value="0.6"/>
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="TextWrapping" Value="NoWrap"/>
+    </Style>
+    <Style Selector="Border.version">
+      <Setter Property="Background" Value="{StaticResource CatalogVersionBrush}"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="7,1,7,2"/>
+      <Setter Property="MaxWidth" Value="110"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Style Selector="^ > TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="TextWrapping" Value="NoWrap"/>
+      </Style>
+    </Style>
+    <Style Selector="Border.star">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Style Selector="^ > Path">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="13"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="Fill" Value="{DynamicResource MutedIconBrush}"/>
+        <Setter Property="Data" Value="{StaticResource CatalogStarOutline}"/>
+      </Style>
+      <Style Selector="^:pointerover > Path">
+        <Setter Property="Fill" Value="{StaticResource CatalogStarBrush}"/>
+      </Style>
+      <Style Selector="^.onPicture">
+        <Setter Property="Margin" Value="4"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Background" Value="{StaticResource CatalogStarBackBrush}"/>
+      </Style>
+      <!-- On a picture an unused star only shows under the mouse. -->
+      <Style Selector="^.onPicture:not(.on)">
+        <Setter Property="Opacity" Value="0"/>
+      </Style>
+      <Style Selector="^.on > Path">
+        <Setter Property="Fill" Value="{StaticResource CatalogStarBrush}"/>
+        <Setter Property="Data" Value="{StaticResource CatalogStarFilled}"/>
+      </Style>
+    </Style>
+    <Style Selector="Button.catalogItem:pointerover Border.star.onPicture">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+
+    <Style Selector="Button.catalogChip">
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Margin" Value="0,0,6,4"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Design buttons: list, cards, featured. -->
+    <Style Selector="Button.catalogDesign">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Style Selector="^ Path">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Fill" Value="{DynamicResource MutedIconBrush}"/>
+      </Style>
+      <Style Selector="^.on Path">
+        <Setter Property="Fill" Value="White"/>
+      </Style>
+    </Style>
+    <Style Selector="Button.catalogChip:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogDesign:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogPlain:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PianoRollSideHoverBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Button.catalogChip.on /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogDesign.on /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogAccent /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource CatalogAccentBrush}"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.catalogChip.on:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogDesign.on:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     Button.catalogAccent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource CatalogAccentHoverBrush}"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.catalogAccent, Button.catalogPlain">
+      <Setter Property="Height" Value="NaN"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="16,6"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.catalogPlain">
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Grid Grid.Row="0" Height="28" ColumnDefinitions="Auto,Auto,*,Auto">
+      <TextBlock Grid.Column="0" Text="{DynamicResource welcome.catalog}" Classes="workspacePanelTitle" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="1" Text="{Binding CountLabel}" IsVisible="{Binding HasSingers}" Classes="workspacePanelTitle"
+                 Margin="10,0,0,0" VerticalAlignment="Center"/>
+      <Grid Grid.Column="2" Margin="12,0,8,0" IsVisible="{Binding HasSingers}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="100*" MaxWidth="220"/>
+        </Grid.ColumnDefinitions>
+        <TextBox Name="SearchBox" Grid.Column="1" Height="28" MinHeight="28" MinWidth="0" Margin="0" VerticalAlignment="Center" Padding="8,4" CornerRadius="6"
+                 Text="{Binding SearchText}" PlaceholderText="{DynamicResource welcome.catalog.search}"/>
+      </Grid>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasSingers}">
+        <Button Name="ListButton" Classes="catalogDesign" Classes.on="{Binding IsList}" Click="ListClicked"
+                ToolTip.Tip="{DynamicResource welcome.catalog.design.list}">
+          <Path Data="M0,1.5H14V3.5H0Z M0,6H14V8H0Z M0,10.5H14V12.5H0Z"/>
+        </Button>
+        <Button Name="CardsButton" Classes="catalogDesign" Classes.on="{Binding IsCards}" Click="CardsClicked"
+                ToolTip.Tip="{DynamicResource welcome.catalog.design.cards}">
+          <Path Data="M0,0H6V6H0Z M8,0H14V6H8Z M0,8H6V14H0Z M8,8H14V14H8Z"/>
+        </Button>
+        <Button Name="FeaturedButton" Classes="catalogDesign" Classes.on="{Binding IsFeatured}" Click="FeaturedClicked"
+                ToolTip.Tip="{DynamicResource welcome.catalog.design.featured}">
+          <Path Data="M0,0H14V8H0Z M0,10H6V14H0Z M8,10H14V14H8Z"/>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <WrapPanel Grid.Row="1" Margin="0,8,0,0" IsVisible="{Binding HasSingers}">
+      <ItemsControl ItemsSource="{Binding TypeChips}" IsVisible="{Binding ShowTypeFilter}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel/>
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:SingerTypeChipViewModel">
+            <Button Classes="catalogChip" Classes.on="{Binding IsOn}" Content="{Binding Label}"
+                    ToolTip.Tip="{Binding ToolTipText}" Click="TypeChipClicked"/>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Name="HiddenChip" Classes="catalogChip" Classes.on="{Binding ShowHidden}" Content="{Binding HiddenLabel}"
+              IsVisible="{Binding HasHidden}" Click="HiddenClicked"
+              ToolTip.Tip="{DynamicResource welcome.catalog.hidden.tip}"/>
+    </WrapPanel>
+
+    <ScrollViewer Name="CatalogScroller" Grid.Row="2" Margin="0,6,0,0" IsVisible="{Binding HasSingers}" Classes="workspaceScroll"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+      <StackPanel Margin="0,0,14,0" Spacing="8">
+        <ContentControl Name="FeaturedCard" Content="{Binding Featured}" HorizontalContentAlignment="Stretch"
+                        IsVisible="{Binding Featured, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:SingerCatalogItemViewModel">
+              <Border CornerRadius="8" Padding="10" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                      ContextRequested="ItemContextRequested">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <ContentControl Grid.Column="0" Width="128" Height="128" Content="{Binding}"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                  ContentTemplate="{StaticResource CatalogPicture}"/>
+                  <StackPanel Grid.Column="1" Margin="16,0,8,0" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Text="{DynamicResource welcome.catalog.lastused}" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{StaticResource CatalogAccentBrush}"/>
+                    <TextBlock Classes="singerName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" FontSize="22" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Classes="singerType" Text="{Binding TypeLabel}" FontSize="12" VerticalAlignment="Center"/>
+                      <Border Classes="version" IsVisible="{Binding HasVersion}">
+                        <TextBlock Text="{Binding VersionLabel}"/>
+                      </Border>
+                    </StackPanel>
+                    <Button Classes="catalogAccent" Margin="0,6,0,0" Click="ItemClicked">
+                      <TextBlock Text="{Binding NewProjectLabel}" TextTrimming="CharacterEllipsis"/>
+                    </Button>
+                  </StackPanel>
+                  <Border Grid.Column="2" Classes="star" Classes.on="{Binding IsFavourite}" VerticalAlignment="Top"
+                          ToolTip.Tip="{DynamicResource tracks.favorite}" PointerPressed="StarPressed">
+                    <Path/>
+                  </Border>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+        <ItemsControl Name="CatalogItems" ItemsSource="{Binding Items}"/>
+      </StackPanel>
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" IsVisible="{Binding NothingToShow}" Text="{DynamicResource welcome.catalog.nomatch}"
+               Opacity="0.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+    <!-- A fresh download has no singers yet. -->
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding !HasSingers}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Name="NoSingers" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480" Spacing="12" Margin="8">
+        <Border Width="80" Height="80" CornerRadius="18" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+          <Viewbox Width="46" Height="46">
+            <Path Width="24" Height="24" Stroke="{StaticResource CatalogAccentBrush}" StrokeThickness="1.8"
+                  StrokeLineCap="Round" StrokeJoin="Round"
+                  Data="M 12,3 A 3,3 0 0 1 15,6 V 12 A 3,3 0 0 1 9,12 V 6 A 3,3 0 0 1 12,3 Z M 6,11 A 6,6 0 0 0 18,11 M 12,17 V 21 M 8.5,21 H 15.5"/>
+          </Viewbox>
+        </Border>
+        <TextBlock Text="{DynamicResource welcome.catalog.none}" FontSize="19" FontWeight="SemiBold"
+                   TextWrapping="Wrap" TextAlignment="Center"/>
+        <TextBlock Text="{DynamicResource welcome.catalog.none.message}" FontSize="13" Opacity="0.7"
+                   TextWrapping="Wrap" TextAlignment="Center"/>
+        <WrapPanel HorizontalAlignment="Center">
+          <Button Name="InstallButton" Classes="catalogAccent" Margin="5" Click="InstallClicked"
+                  Content="{DynamicResource welcome.catalog.install}"/>
+          <Button Name="FolderButton" Classes="catalogPlain" Margin="5" Click="ChooseFolderClicked"
+                  Content="{DynamicResource welcome.catalog.choosefolder}"/>
+        </WrapPanel>
+        <TextBlock Text="{DynamicResource welcome.catalog.none.drop}" FontSize="12" Opacity="0.6"
+                   TextWrapping="Wrap" TextAlignment="Center"/>
+        <TextBlock Text="{DynamicResource welcome.catalog.none.terms}" FontSize="11" Opacity="0.5" Margin="0,8,0,0"
+                   TextWrapping="Wrap" TextAlignment="Center"/>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -26,22 +26,29 @@ namespace OpenUtau.App.Views {
         }
         public void Begin(IPointer pointer, Point point) {
             pointer.Capture(element);
-            var tone = vm.NotesViewModel.PointToTone(point);
+            var tone = PointToKey(point);
             PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
             activeTone = tone;
+            element.PressedTone = tone;
         }
         public void Update(IPointer pointer, Point point) {
-            var tone = vm.NotesViewModel.PointToTone(point);
+            var tone = PointToKey(point);
             if (activeTone != tone) {
                 PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
                 PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
                 activeTone = tone;
+                element.PressedTone = tone;
             }
         }
-        public void End(IPointer pointer, Point point) {
+        public void End(IPointer pointer) {
             pointer.Capture(null);
             PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
+            element.PressedTone = null;
         }
+        // Modern keys are not one row high each, so the key is found by its drawn shape.
+        private int PointToKey(Point point) => TrackBackground.UseModernKeys
+            ? element.PointToModernKey(point)
+            : vm.NotesViewModel.PointToTone(point);
     }
 
     class NoteEditState {
@@ -151,11 +158,11 @@ namespace OpenUtau.App.Views {
     class NoteMoveEditState : NoteEditState {
         public UNote note;
         private double xOffset;
-        private int startPosition;
-        private PinPhonemesCommand? pinPhonemes;
         private bool duplicated = true;
-        private bool playTone;
-        private int activeTone;
+        private NoteCurveFollower? follower;
+        private int movedTicks;
+        private int movedTones;
+        private bool moved;
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => commandNameKeyLocal;
         private string commandNameKeyLocal = "command.note.move";
@@ -167,7 +174,6 @@ namespace OpenUtau.App.Views {
             UNote note,
             bool duplicate = false) : base(control, vm, valueTip) {
             this.note = note;
-            this.playTone = vm.NotesViewModel.PlayTone;
             if (duplicate) {
                 this.duplicated = false;
                 commandNameKeyLocal = "command.note.duplicate";
@@ -181,14 +187,6 @@ namespace OpenUtau.App.Views {
             base.Begin(pointer, point);
             var notesVm = vm.NotesViewModel;
             xOffset = point.X - notesVm.TickToneToPoint(note.position, 0).X;
-            startPosition = note.position;
-            if (playTone) {
-                if (PlaybackManager.Inst.PlayingMaster) {
-                    PlaybackManager.Inst.StopPlayback();
-                }
-                activeTone = note.tone;
-                PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(note.tone));
-            }
         }
         public override void Update(IPointer pointer, Point point) {
             var delta = point - startPoint;
@@ -232,20 +230,17 @@ namespace OpenUtau.App.Views {
             }
             deltaTick = Math.Clamp(deltaTick, minDeltaTick, maxDeltaTick);
 
-            if (playTone) {
-                int tone = notesVm.PointToTone(point);
-                if (activeTone != tone) {
-                    PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
-                    PlaybackManager.Inst.PlayTone(MusicMath.ToneToFreq(tone));
-                    activeTone = tone;
-                }
-            }
-
             if (deltaTone == 0 && deltaTick == 0) {
                 return;
             }
 
-            pinPhonemes ??= notesVm.PinPhonemes();
+            if (notes.Count == 0) {
+                notes.Add(note);
+            }
+            if (!moved) {
+                follower = NoteCurveFollower.Begin(project, part, notes, copy: !duplicated);
+                moved = true;
+            }
             if (!duplicated) {
                 notes.Remove(note);
                 note = note.Clone();
@@ -256,26 +251,15 @@ namespace OpenUtau.App.Views {
                 MessageBus.Current.SendMessage(new NotesSelectionEvent(notesVm.Selection));
                 duplicated = true;
             }
-            if (notes.Count == 0) {
-                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, note, deltaTick, deltaTone));
-            } else {
-                DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, notes, deltaTick, deltaTone));
-            }
-            // The moved notes take their phonemes along, by how far they moved since the drag started.
-            pinPhonemes?.Shift(notes.Count == 0 ? new[] { note } : notes, note.position - startPosition);
-        }
-        public override void End(IPointer pointer, Point point) {
-            base.End(pointer, point);
-            pinPhonemes?.Release();
-            if (playTone) {
-                PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
-            }
+            movedTicks += deltaTick;
+            movedTones += deltaTone;
+            follower?.MoveTo(movedTicks, movedTones);
+            DocManager.Inst.ExecuteCmd(new MoveNoteCommand(part, notes, deltaTick, deltaTone));
         }
     }
 
     class NoteDrawEditState : NoteEditState {
         private UNote? note;
-        private PinPhonemesCommand? pinPhonemes;
         private int activeTone;
         private bool tonePlaying;
         protected override string? commandNameKey => "command.note.add";
@@ -287,7 +271,6 @@ namespace OpenUtau.App.Views {
         }
         public override void Begin(IPointer pointer, Point point) {
             base.Begin(pointer, point);
-            pinPhonemes = vm.NotesViewModel.PinPhonemes();
             note = vm.NotesViewModel.MaybeAddNote(point, false);
             tonePlaying = false;
             if (note != null) {
@@ -367,7 +350,6 @@ namespace OpenUtau.App.Views {
                 PlaybackManager.Inst.EndTone(MusicMath.ToneToFreq(activeTone));
                 tonePlaying = false;
             }
-            pinPhonemes?.Release();
         }
     }
 
@@ -377,7 +359,6 @@ namespace OpenUtau.App.Views {
         public readonly int neighborNoteLength;
         public readonly bool fromStart;
         public bool resizeNeighbor;
-        PinPhonemesCommand? pinPhonemes;
         protected override string? commandNameKey => "command.note.edit";
 
         public NoteResizeEditState(
@@ -447,7 +428,6 @@ namespace OpenUtau.App.Views {
                 valueTip.UpdateValueTip(note.duration.ToString());
                 return;
             }
-            pinPhonemes ??= notesVm.PinPhonemes();
             // Resize neighbor note
             if (resizeNeighbor && neighborNote != null) {
                 int cutDuration = deltaDuration;
@@ -477,10 +457,6 @@ namespace OpenUtau.App.Views {
                 DocManager.Inst.ExecuteCmd(new ResizeNoteCommand(part, notesVm.Selection.ToList(), deltaDuration));
             }
             valueTip.UpdateValueTip(note.duration.ToString());
-        }
-        public override void End(IPointer pointer, Point point) {
-            base.End(pointer, point);
-            pinPhonemes?.Release();
         }
     }
 
@@ -516,37 +492,8 @@ namespace OpenUtau.App.Views {
         }
 
         public override void Begin(IPointer pointer, Point point) {
-            base.Begin(pointer, point);   // mouse-specific: capture the pointer, open the undo group
-            BeginSplit(point);            // the actual split logic
-        }
-
-        public override void Update(IPointer pointer, Point point) {
-            UpdateSplit(point);
-        }
-
-        /// <summary>
-        /// Starts a keyboard-driven split. Returns false if nothing could be split
-        /// (e.g. the note is too short), in which case no new note was created.
-        /// </summary>
-        public bool BeginKeyboardSplit(Point point) {
-            DocManager.Inst.StartUndoGroup(commandNameKey);
-            BeginSplit(point);
-            UpdateSplit(point);
-            return newNote != null;
-        }
-
-        /// <summary>Moves the cut of an ongoing keyboard split to the given point.</summary>
-        public void MoveKeyboardSplit(Point point) {
-            UpdateSplit(point);
-        }
-
-        /// <summary>Ends the keyboard split by closing the undo group.</summary>
-        public void EndKeyboardSplit() {
-            DocManager.Inst.EndUndoGroup();
-        }
-
-        private void BeginSplit(Point point) {
             var notesVm = vm.NotesViewModel;
+            base.Begin(pointer, point);
             var project = DocManager.Inst.Project;
             var part = notesVm.Part;
             if (project == null || part == null || note == null) {
@@ -554,6 +501,15 @@ namespace OpenUtau.App.Views {
             }
             int snapUnit = project.resolution * 4 / notesVm.SnapDiv;
             if (note.duration <= snapUnit) {
+                return;
+            }
+            // Nothing to split when no split point is valid (e.g. snapping is on and the
+            // note is shorter than two snap units): Update() would build an invalid range.
+            int minNoteTicks = notesVm.IsSnapOn ? snapUnit : 15;
+            int maxLeftNoteTicks = notesVm.IsSnapOn && snapUnit > 0
+                ? (note.duration - 1) / snapUnit * snapUnit
+                : note.duration - 15;
+            if (maxLeftNoteTicks < minNoteTicks) {
                 return;
             }
             newNote = notesVm.MaybeAddNote(point, false);
@@ -566,7 +522,7 @@ namespace OpenUtau.App.Views {
             DocManager.Inst.ExecuteCmd(new ChangeNoteLyricCommand(part, newNote, NotePresets.Default.SplittedLyric));
         }
 
-        private void UpdateSplit(Point point) {
+        public override void Update(IPointer pointer, Point point) {
             var project = DocManager.Inst.Project;
             var notesVm = vm.NotesViewModel;
             if (notesVm.Part == null || newNote == null) {
@@ -589,6 +545,11 @@ namespace OpenUtau.App.Views {
                 ? (oldDur - 1) / snapUnit * snapUnit
                 : oldDur - 15;
             int maxDelta = maxNoteTicks - note.duration;
+            // maxNegDelta is rounded down to the grid, so the bounds can cross; fall back to
+            // maxNoteTicks, the only valid split point, instead of letting Math.Clamp throw.
+            if (maxDelta < -maxNegDelta) {
+                maxNegDelta = -maxDelta;
+            }
 
             deltaDuration = Math.Clamp(deltaDuration, -maxNegDelta, maxDelta);
 
@@ -642,8 +603,6 @@ namespace OpenUtau.App.Views {
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => "command.note.delete";
 
-        PinPhonemesCommand? pinPhonemes;
-
         public NoteEraseEditState(
             Control control,
             PianoRollViewModel vm,
@@ -655,13 +614,9 @@ namespace OpenUtau.App.Views {
             var notesVm = vm.NotesViewModel;
             var noteHitInfo = notesVm.HitTest.HitTestNote(point);
             if (noteHitInfo.hitBody && notesVm.Part != null) {
-                pinPhonemes ??= notesVm.PinPhonemes();
+                NoteCurveFollower.Delete(notesVm.Project, notesVm.Part, new[] { noteHitInfo.note });
                 DocManager.Inst.ExecuteCmd(new RemoveNoteCommand(notesVm.Part, noteHitInfo.note));
             }
-        }
-        public override void End(IPointer pointer, Point point) {
-            base.End(pointer, point);
-            pinPhonemes?.Release();
         }
     }
 
@@ -684,7 +639,7 @@ namespace OpenUtau.App.Views {
             double deltaX = (point.X - startPoint.X) / notesVm.TickWidth;
             double deltaY = (point.Y - startPoint.Y) / notesVm.TrackHeight;
             startPoint = point;
-            notesVm.TickOffset = notesVm.ClampTickOffset(notesVm.TickOffset - deltaX);
+            notesVm.TickOffset = Math.Max(0, notesVm.TickOffset - deltaX);
             notesVm.TrackOffset = Math.Max(0, notesVm.TrackOffset - deltaY);
         }
     }
@@ -786,7 +741,6 @@ namespace OpenUtau.App.Views {
         private Point firstPoint;
         private Point lastPoint;
         private UExpressionDescriptor? descriptor;
-        public bool IsCurve => descriptor?.type == UExpressionType.Curve || descriptor?.type == UExpressionType.MaskedCurve;
         private UTrack track;
         private double startValue = 0;
         private bool shiftWasHeld = false;
@@ -804,16 +758,7 @@ namespace OpenUtau.App.Views {
             this.descriptor = descriptor;
         }
         public override void Begin(IPointer pointer, Point point) {
-            pointer.Capture(control);
-            startPoint = point;
-            // Defer Validate/real-curve/pre-render until mouse-up. Expression
-            // canvas still paints live from curve data (Silent + NotesRefresh);
-            // without defer, each SetCurve cancels DiffSinger real-curve work
-            // and floods TaskCanceledException under VS.
-            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
-            if (ShowValueTip) {
-                valueTip.ShowValueTip();
-            }
+            base.Begin(pointer, point);
             firstPoint = point;
             lastPoint = point;
             startValue = 0;
@@ -833,12 +778,13 @@ namespace OpenUtau.App.Views {
                 UpdateCurveExp(pointer, point);
             }
             bool typeOptions = descriptor.type == UExpressionType.Options;
-            double viewMax = descriptor.max + (typeOptions ? 1 : 0);
+            var (viewMin, shownMax) = ExpressionZoom.Range(descriptor);
+            double viewMax = shownMax + (typeOptions ? 1 : 0);
             double displayValue;
             if (shiftHeld) {
                 displayValue = startValue;
             } else {
-                displayValue = descriptor.min + (viewMax - descriptor.min) * (1 - point.Y / control.Bounds.Height);
+                displayValue = viewMin + (viewMax - viewMin) * (1 - point.Y / control.Bounds.Height);
                 displayValue = Math.Max(descriptor.min, Math.Min(descriptor.max, displayValue));
             }
             string valueTipText = string.Empty;
@@ -865,11 +811,6 @@ namespace OpenUtau.App.Views {
                     } else {
                         valueTipText = value;
                     }
-                    if (descriptor.abbr == Ustx.CLR) {
-                        valueTipText = VoiceColorDescription.AppendTip(
-                            valueTipText,
-                            VoiceColorDescription.ForColor(track.Singer, descriptor.options[index]));
-                    }
                 } else {
                     valueTipText = "Error: out of range";
                 }
@@ -895,9 +836,10 @@ namespace OpenUtau.App.Views {
             }
             string key = notesVm.PrimaryKey;
             var hits = notesVm.HitTest.HitTestExpRange(p1, p2);
-            double viewMax = descriptor.max + (descriptor.type == UExpressionType.Options ? 1 : 0);
+            var (viewMin, shownMax) = ExpressionZoom.Range(descriptor);
+            double viewMax = shownMax + (descriptor.type == UExpressionType.Options ? 1 : 0);
             if (shiftHeld != shiftWasHeld) {
-                startValue = descriptor.min + (viewMax - descriptor.min) * (1 - point.Y / control.Bounds.Height);
+                startValue = viewMin + (viewMax - viewMin) * (1 - point.Y / control.Bounds.Height);
                 startValue = Math.Max(descriptor.min, Math.Min(descriptor.max, startValue));
             }
             foreach (var hit in hits) {
@@ -906,7 +848,7 @@ namespace OpenUtau.App.Views {
                 }
                 var valuePoint = notesVm.TickToneToPoint(hit.note.position + hit.phoneme.position, 0);
                 double y = Lerp(p1, p2, valuePoint.X);
-                double newValue = descriptor.min + (viewMax - descriptor.min) * (1 - y / control.Bounds.Height);
+                double newValue = viewMin + (viewMax - viewMin) * (1 - y / control.Bounds.Height);
                 newValue = Math.Max(descriptor.min, Math.Min(descriptor.max, newValue));
 
                 float value = hit.phoneme.GetExpression(notesVm.Project, track, key).Item1;
@@ -927,7 +869,7 @@ namespace OpenUtau.App.Views {
             }
             // Masked curves keep fractional values; curves round to integers.
             double Value(Point p) {
-                double value = descriptor.min + (descriptor.max - descriptor.min) * (1 - p.Y / control.Bounds.Height);
+                double value = ExpressionZoom.ValueAt(descriptor, p.Y, control.Bounds.Height);
                 return masked ? value : Math.Round(value);
             }
             int lastX = notesVm.PointToTick(lastPoint);
@@ -950,10 +892,55 @@ namespace OpenUtau.App.Views {
                 startValue = y;
             }
             if (masked) {
-                DocManager.Inst.ExecuteCmd(new SetMaskedCurveCommand(notesVm.Part, notesVm.PrimaryKey, lastX, (float)lastY, x, (float)y, withinPart: true));
+                DocManager.Inst.ExecuteCmd(new SetMaskedCurveCommand(notesVm.Part, notesVm.PrimaryKey, lastX, (float)lastY, x, (float)y));
             } else {
-                DocManager.Inst.ExecuteCmd(new SetCurveCommand(notesVm.Project, notesVm.Part, notesVm.PrimaryKey, x, (int)y, lastX, (int)lastY, withinPart: true));
+                DocManager.Inst.ExecuteCmd(new SetCurveCommand(notesVm.Project, notesVm.Part, notesVm.PrimaryKey, x, (int)y, lastX, (int)lastY));
             }
+        }
+    }
+
+    /// <summary>
+    /// 2.1.577 expression Line tool: press, drag and release draws one straight line from the
+    /// press point to the release point, following the mouse while dragging. Shift keeps the
+    /// line flat at the start value. Only for plain curves (other types use the pen).
+    /// </summary>
+    class ExpLineState : NoteEditState {
+        private readonly UExpressionDescriptor descriptor;
+        private Point firstPoint;
+        private int[]? baseXs;
+        private int[]? baseYs;
+        protected override string? commandNameKey => "command.exp.edit";
+
+        public ExpLineState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor) : base(control, vm, valueTip) {
+            this.descriptor = descriptor;
+        }
+        public override void Begin(IPointer pointer, Point point) {
+            base.Begin(pointer, point);
+            firstPoint = point;
+            var curve = vm.NotesViewModel.Part?.curves.FirstOrDefault(c => c.abbr == vm.NotesViewModel.PrimaryKey);
+            baseXs = curve?.xs.ToArray();
+            baseYs = curve?.ys.ToArray();
+        }
+        double Value(Point p) {
+            double value = ExpressionZoom.ValueAt(descriptor, p.Y, control.Bounds.Height);
+            return Math.Round(Math.Clamp(value, descriptor.min, descriptor.max));
+        }
+        public override void Update(IPointer pointer, Point point) {
+            var notesVm = vm.NotesViewModel;
+            if (notesVm.Part == null) {
+                return;
+            }
+            int x0 = notesVm.PointToTick(firstPoint);
+            int x1 = notesVm.PointToTick(point);
+            double y0 = Value(firstPoint);
+            double y1 = shiftHeld ? y0 : Value(point);
+            DocManager.Inst.ExecuteCmd(new SetCurveLineCommand(notesVm.Project, notesVm.Part, notesVm.PrimaryKey,
+                baseXs, baseYs, x0, (int)y0, x1, (int)y1));
+            valueTip.UpdateValueTip(y1.ToString("0"));
         }
     }
 
@@ -980,12 +967,7 @@ namespace OpenUtau.App.Views {
             this.mouseButton = mouseButton;
         }
         public override void Begin(IPointer pointer, Point point) {
-            pointer.Capture(control);
-            startPoint = point;
-            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
-            if (ShowValueTip) {
-                valueTip.ShowValueTip();
-            }
+            base.Begin(pointer, point);
             lastPoint = point;
         }
         public override void Update(IPointer pointer, Point point) {
@@ -1007,8 +989,7 @@ namespace OpenUtau.App.Views {
             } else {
                 ResetCurveExp(pointer, point);
             }
-            valueTip.UpdateValueTip("\"\"");
-            lastPoint = point;
+            valueTip.UpdateValueTip(descriptor.CustomDefaultValue.ToString());
         }
         private void ResetPhonemeExp(IPointer pointer, Point point) {
             var notesVm = vm.NotesViewModel;
@@ -1038,12 +1019,9 @@ namespace OpenUtau.App.Views {
             int lastX = notesVm.PointToTick(lastPoint);
             int x = notesVm.PointToTick(point);
             if (descriptor != null && notesVm.Part != null) {
-                double y0 = 0, y1 = 0;
-                if (!notesVm.Part.ClipToPart(ref lastX, ref y0, ref x, ref y1)) {
-                    return;
-                }
-                DocManager.Inst.ExecuteCmd(new EraseCurveCommand(
-                    notesVm.Project, notesVm.Part, notesVm.PrimaryKey, x, lastX));
+                DocManager.Inst.ExecuteCmd(new SetCurveCommand(
+                    notesVm.Project, notesVm.Part, notesVm.PrimaryKey,
+                    x, (int)descriptor.CustomDefaultValue, lastX, (int)descriptor.CustomDefaultValue));
             }
         }
     }
@@ -1093,17 +1071,408 @@ namespace OpenUtau.App.Views {
                 vm.CurveViewModel.ClearSelect();
                 return;
             }
-            // Only the open part's ticks can be selected; the lanes show the track around it too.
-            int minTick = Math.Max(0, Math.Min(tick, startTick));
-            int maxTick = Math.Min(notesVm.Part.Duration, Math.Max(tick, startTick));
-            if (minTick >= maxTick) {
-                vm.CurveViewModel.ClearSelect();
-                return;
-            }
+            int minTick = Math.Min(tick, startTick);
+            int maxTick = Math.Max(tick, startTick);
             var curve = notesVm.Part.curves.FirstOrDefault(c => c.abbr == descriptor.abbr);
             vm.CurveViewModel.Select(descriptor, minTick, maxTick, curve);
         }
     }
+
+    /// <summary>
+    /// Base of the expression tools that rebuild the curve from how it was when the drag began.
+    /// </summary>
+    abstract class ExpCurveEditState : NoteEditState {
+        protected readonly UExpressionDescriptor descriptor;
+        protected readonly UProject project;
+        protected readonly UVoicePart part;
+        protected int[] baseXs;
+        protected int[] baseYs;
+        protected int[] xs;
+        protected int[] ys;
+        protected override string? commandNameKey => "command.exp.edit";
+
+        public ExpCurveEditState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor) : base(control, vm, valueTip) {
+            this.descriptor = descriptor;
+            project = vm.NotesViewModel.Project;
+            part = vm.NotesViewModel.Part!;
+            xs = baseXs = Curve?.xs.ToArray() ?? Array.Empty<int>();
+            ys = baseYs = Curve?.ys.ToArray() ?? Array.Empty<int>();
+        }
+
+        protected UCurve? Curve => part.curves.FirstOrDefault(c => c.abbr == descriptor.abbr);
+        /// <summary>False once another part or expression is shown.</summary>
+        protected bool IsShown => vm.NotesViewModel.Part == part && vm.NotesViewModel.PrimaryKey == descriptor.abbr;
+        protected double ValuePerPixel => ExpressionZoom.ValuePerPixel(descriptor, control.Bounds.Height);
+
+        protected int Value(Point point) {
+            return (int)Math.Round(Math.Clamp(
+                ExpressionZoom.ValueAt(descriptor, point.Y, control.Bounds.Height), descriptor.min, descriptor.max));
+        }
+
+        /// <summary>Begins again from the curve as it is now.</summary>
+        protected void Reload() {
+            xs = baseXs = Curve?.xs.ToArray() ?? Array.Empty<int>();
+            ys = baseYs = Curve?.ys.ToArray() ?? Array.Empty<int>();
+        }
+
+        protected int Tick(Point point) {
+            return Math.Max(0, (int)Math.Round(vm.NotesViewModel.PointToTick(point) / (double)UCurve.interval) * UCurve.interval);
+        }
+
+        protected bool SetCurve(int[] newXs, int[] newYs) {
+            if (xs.SequenceEqual(newXs) && ys.SequenceEqual(newYs)) {
+                return false;
+            }
+            DocManager.Inst.ExecuteCmd(new MergedSetCurveCommand(project, part, descriptor.abbr, xs, ys, newXs, newYs));
+            (xs, ys) = (newXs, newYs);
+            return true;
+        }
+
+        protected void SetCurve(int[] newXs, int[] newYs, List<CurveDot>? dots) {
+            DocManager.Inst.ExecuteCmd(
+                new MergedSetCurveCommand(project, part, descriptor.abbr, xs, ys, newXs, newYs).WithDots(dots));
+            (xs, ys) = (newXs, newYs);
+        }
+    }
+
+    /// <summary>
+    /// Expression Point tool: drags a dot, or adds one and drags it. Shift keeps its time, Ctrl its value.
+    /// </summary>
+    class ExpPointState : ExpCurveEditState {
+        private const double dragStart = 3;
+        private IReadOnlyList<CurveDot> baseDots;
+        private readonly bool adds;
+        /// <summary>A note whose pitch points are converted to PITD first, in the same undo step. Vibrato stays.</summary>
+        private readonly UNote? converts;
+        /// <summary>The dot to drag, as it was shown before the conversion.</summary>
+        private readonly CurveDot? aimed;
+        private IReadOnlyList<CurveDot> dots;
+        private int index;
+        private CurveDot start = new CurveDot();
+        private bool moved;
+
+        /// <param name="index">The dot to drag, -1 to add one. With <paramref name="converts"/> one of the dots shown.</param>
+        public ExpPointState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor,
+            int index,
+            UNote? converts = null) : base(control, vm, valueTip, descriptor) {
+            baseDots = dots = vm.CurveViewModel.GetDots(Curve);
+            this.converts = converts;
+            if (converts != null && index >= 0) {
+                aimed = vm.CurveViewModel.ShownDots(project, part, Curve, descriptor.abbr, out _)[index];
+            }
+            this.index = index;
+            adds = index < 0;
+        }
+
+        public override void Begin(IPointer pointer, Point point) {
+            base.Begin(pointer, point);
+            if (converts != null) {
+                foreach (var command in Core.Editing.NotePitchToCurve.Convert(project, part, new List<UNote> { converts }, withVibrato: false)) {
+                    DocManager.Inst.ExecuteCmd(command);
+                }
+                Reload();
+                baseDots = dots = vm.CurveViewModel.GetDots(Curve);
+                if (aimed != null) {
+                    index = Enumerable.Range(0, baseDots.Count)
+                        .OrderBy(i => Math.Abs(baseDots[i].x - aimed.x) + Math.Abs(baseDots[i].y - aimed.y))
+                        .DefaultIfEmpty(-1).First();
+                    if (index < 0) {
+                        return;
+                    }
+                }
+            }
+            if (adds) {
+                var added = CurveDots.Add(
+                    baseDots, Tick(point), Value(point), project.resolution * 4, descriptor, out index);
+                start = added[index];
+                Apply(added);
+            } else {
+                start = baseDots[index];
+            }
+            valueTip.UpdateValueTip(start.y.ToString());
+        }
+
+        public override void Update(IPointer pointer, Point point) {
+            moved |= Math.Abs(point.X - startPoint.X) >= dragStart || Math.Abs(point.Y - startPoint.Y) >= dragStart;
+            if (!IsShown || !moved) {
+                return;
+            }
+            int x = start.x + (int)Math.Round((point.X - startPoint.X) / vm.NotesViewModel.TickWidth / UCurve.interval) * UCurve.interval;
+            int y = (int)Math.Round(start.y - (point.Y - startPoint.Y) * ValuePerPixel);
+            if (shiftHeld || ctrlShiftHeld) {
+                x = start.x;
+            }
+            if (ctrlHeld) {
+                y = start.y;
+            }
+            var next = CurveDots.Move(dots, index, x, y, descriptor);
+            if (!next[index].SameLine(dots[index])) {
+                Apply(next);
+            }
+            valueTip.UpdateValueTip(next[index].y.ToString());
+        }
+
+        public override void End(IPointer pointer, Point point) {
+            vm.CurveViewModel.EditedDots = null;
+            base.End(pointer, point);
+            control.InvalidateVisual();
+        }
+
+        private void Apply(List<CurveDot> next) {
+            dots = next;
+            vm.CurveViewModel.EditedDots = next;
+            Set(next, index);
+        }
+
+        private void Set(List<CurveDot> next, int edited) {
+            var (newXs, newYs) = CurveDots.Bake(baseXs, baseYs, baseDots, next, descriptor);
+            SetCurve(newXs, newYs, CurveDots.Keep(next, edited));
+        }
+
+        public static int HitTest(Control control, PianoRollViewModel vm, UExpressionDescriptor descriptor, Point point) =>
+            HitTest(control, vm, descriptor, point, out _);
+
+        /// <summary>The shown dot at the point, -1 without. <paramref name="converts"/>: see <see cref="CurveViewModel.ShownDots"/>.</summary>
+        public static int HitTest(
+                Control control, PianoRollViewModel vm, UExpressionDescriptor descriptor, Point point, out UNote? converts) {
+            const double reach = 8;
+            converts = null;
+            var part = vm.NotesViewModel.Part;
+            if (part == null) {
+                return -1;
+            }
+            var curve = part.curves.FirstOrDefault(c => c.abbr == descriptor.abbr);
+            var dots = vm.CurveViewModel.ShownDots(vm.NotesViewModel.Project, part, curve, descriptor.abbr, out converts);
+            int best = -1;
+            double bestDistance = reach;
+            for (int i = 0; i < dots.Count; i++) {
+                double x = vm.NotesViewModel.TickToneToPoint(dots[i].x, 0).X - point.X;
+                if (Math.Abs(x) > reach) {
+                    continue;
+                }
+                double y = ExpressionZoom.YOf(descriptor, dots[i].y, control.Bounds.Height) - point.Y;
+                double distance = Math.Sqrt(x * x + y * y);
+                if (distance <= bestDistance) {
+                    (best, bestDistance) = (i, distance);
+                }
+            }
+            return best;
+        }
+
+        /// <summary>The dot whose shape the menu changes: the line to the next dot, or before the last one. -1 without.</summary>
+        public int ShapeIndex => !baseDots[index].end ? index : index > 0 && !baseDots[index - 1].end ? index - 1 : -1;
+        public PitchPointShape? Shape => ShapeIndex < 0 ? null : baseDots[ShapeIndex].shape;
+
+        /// <summary>For the menu of a dot, instead of dragging it.</summary>
+        public void Delete() {
+            DocManager.Inst.StartUndoGroup(commandNameKey);
+            Set(CurveDots.Remove(baseDots, index), baseDots[index].end && index > 0 ? index - 1 : index);
+            DocManager.Inst.EndUndoGroup();
+        }
+
+        public void SetShape(PitchPointShape shape) {
+            DocManager.Inst.StartUndoGroup(commandNameKey);
+            Set(CurveDots.SetShape(baseDots, ShapeIndex, shape), index);
+            DocManager.Inst.EndUndoGroup();
+        }
+    }
+
+    /// <summary>
+    /// Expression S-curve and sine wave tools. Like the pitch tools: drag to draw, then move the
+    /// mouse to adjust the shape, click to apply it or right click to cancel.
+    /// </summary>
+    class ExpShapeState : ExpCurveEditState {
+        private readonly bool sine;
+        private int x0, y0, x1, y1;
+        private Point lastPoint;
+        private double strength = 2;
+        private double waveLength = 120;
+        private double amplitude;
+
+        public bool IsAdjusting { get; private set; }
+
+        public ExpShapeState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor,
+            bool sine) : base(control, vm, valueTip, descriptor) {
+            this.sine = sine;
+            var (shownMin, shownMax) = ExpressionZoom.Range(descriptor);
+            amplitude = (shownMax - shownMin) * 0.1;
+        }
+
+        public override void Begin(IPointer pointer, Point point) {
+            base.Begin(pointer, point);
+            x0 = x1 = Tick(point);
+            y0 = y1 = Value(point);
+            lastPoint = point;
+        }
+
+        public override void Update(IPointer pointer, Point point) {
+            if (!IsShown) {
+                return;
+            }
+            if (!IsAdjusting) {
+                x1 = Tick(point);
+                y1 = sine && shiftHeld ? y0 : Value(point);
+            } else if (sine) {
+                waveLength = Math.Clamp(waveLength + point.X - lastPoint.X, 4 * UCurve.interval, Math.Max(4 * UCurve.interval, Math.Abs(x1 - x0)));
+                amplitude = Math.Clamp(amplitude + (lastPoint.Y - point.Y) * ValuePerPixel, 0, (descriptor.max - descriptor.min) / 2);
+            } else {
+                strength = Math.Clamp(strength + (lastPoint.Y - point.Y) * 0.05, 1, 8);
+            }
+            lastPoint = point;
+            Apply();
+            valueTip.UpdateValueTip(sine
+                ? $"\u03BB:{waveLength:0} ticks, \u00B1{amplitude:0}"
+                : IsAdjusting ? $"S:{strength:0.00}" : $"{y1}");
+        }
+
+        private void Apply() {
+            if (x0 == x1) {
+                SetCurve(baseXs, baseYs);
+                return;
+            }
+            var (a, b) = x0 < x1 ? ((x: x0, y: y0), (x: x1, y: y1)) : ((x: x1, y: y1), (x: x0, y: y0));
+            var points = sine
+                ? UCurve.SineWave(a.x, a.y, b.x, b.y, waveLength, amplitude)
+                : UCurve.SCurve(a.x, a.y, b.x, b.y, strength);
+            var (newXs, newYs) = UCurve.ReplaceRange(baseXs, baseYs, a.x, b.x, points, descriptor);
+            SetCurve(newXs, newYs);
+        }
+
+        /// <summary>Call when the button is released. False after a click, which draws nothing.</summary>
+        public bool StartAdjusting() {
+            if (!IsShown || x0 == x1) {
+                return false;
+            }
+            IsAdjusting = true;
+            return true;
+        }
+
+        public override void End(IPointer pointer, Point point) => Finish(pointer);
+
+        /// <summary>Keeps the shape. A key press has no pointer.</summary>
+        public void Finish(IPointer? pointer) {
+            pointer?.Capture(null);
+            DocManager.Inst.EndUndoGroup();
+            valueTip.HideValueTip();
+        }
+
+        public void Cancel(IPointer? pointer) {
+            DocManager.Inst.RollBackUndoGroup();
+            Finish(pointer);
+        }
+    }
+
+    /// <summary>Expression smoothen tool: a soft brush that evens out the line under it.</summary>
+    class ExpSmoothenState : ExpCurveEditState {
+        protected override bool ShowValueTip => false;
+        private int? lastTick;
+
+        public ExpSmoothenState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor) : base(control, vm, valueTip, descriptor) { }
+
+        public override void Update(IPointer pointer, Point point) {
+            if (!IsShown || xs.Length == 0) {
+                return;
+            }
+            // At least 12 pixels to each side, also when zoomed out.
+            int radius = Math.Clamp((int)(12 / vm.NotesViewModel.TickWidth), 50, 480);
+            int tick = Tick(point);
+            int from = lastTick ?? tick;
+            // A fast stroke leaves no gaps.
+            int steps = Math.Max(1, Math.Abs(tick - from) / (radius / 2));
+            var (newXs, newYs) = (xs, ys);
+            for (int i = 1; i <= steps; i++) {
+                var result = UCurve.Smoothen(newXs, newYs, from + (tick - from) * i / steps, radius, Math.Min(radius / 2, 60), descriptor);
+                if (result != null) {
+                    (newXs, newYs) = result.Value;
+                }
+            }
+            SetCurve(newXs, newYs);
+            lastTick = tick;
+        }
+    }
+
+    /// <summary>
+    /// Drags the selected range of an expression. Ctrl leaves the original where it is,
+    /// Shift keeps to one direction. A click without a drag clears the selection.
+    /// </summary>
+    class CurveMoveState : ExpCurveEditState {
+        private const double dragStart = 4;
+        private readonly List<(int x, int y)> points = new List<(int x, int y)>();
+        private readonly List<CurveDot>? baseDots;
+        private bool copy;
+        private bool movedX;
+        private bool movedY;
+
+        public CurveMoveState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            UExpressionDescriptor descriptor) : base(control, vm, valueTip, descriptor) {
+            if (vm.CurveViewModel.TryGetSelection(descriptor.abbr, out var selection)) {
+                selection.GetSelectedRange(descriptor.abbr, out var selectedXs, out var selectedYs);
+                points.AddRange(selectedXs.Zip(selectedYs));
+            }
+            baseDots = Curve?.dots;
+        }
+
+        public override void Begin(IPointer pointer, Point point) {
+            base.Begin(pointer, point);
+            copy = ctrlHeld || ctrlShiftHeld;
+        }
+
+        public override void Update(IPointer pointer, Point point) {
+            if (!IsShown || points.Count == 0) {
+                return;
+            }
+            var notesVm = vm.NotesViewModel;
+            double distanceX = point.X - startPoint.X;
+            double distanceY = point.Y - startPoint.Y;
+            // A shaky hand does not change the value of a range that is moved sideways, or the other way.
+            movedX |= Math.Abs(distanceX) >= dragStart;
+            movedY |= Math.Abs(distanceY) >= dragStart;
+            bool useX = movedX;
+            bool useY = movedY;
+            if (shiftHeld || ctrlShiftHeld) {
+                useX &= Math.Abs(distanceX) >= Math.Abs(distanceY);
+                useY &= !useX;
+            }
+            int unit = notesVm.IsSnapOn ? notesVm.Project.resolution * 4 / notesVm.SnapDiv : UCurve.interval;
+            int deltaX = useX ? UCurve.ClampMove(points, (int)Math.Round(distanceX / notesVm.TickWidth / unit) * unit) : 0;
+            int deltaY = useY ? (int)Math.Round(-distanceY * ValuePerPixel) : 0;
+            bool copies = copy || ctrlHeld || ctrlShiftHeld;
+            var (newXs, newYs) = UCurve.MoveRange(baseXs, baseYs, points, deltaX, deltaY, copies, descriptor);
+            if (!xs.SequenceEqual(newXs) || !ys.SequenceEqual(newYs)) {
+                SetCurve(newXs, newYs, CurveDots.MoveRange(
+                    baseDots, points[0].x, points[^1].x, deltaX, deltaY, copies, descriptor));
+                vm.CurveViewModel.Select(descriptor, Math.Max(0, points[0].x + deltaX), points[^1].x + deltaX, Curve);
+            }
+            valueTip.UpdateValueTip(deltaY.ToString("+0;-0;0"));
+        }
+
+        public override void End(IPointer pointer, Point point) {
+            base.End(pointer, point);
+            if (!movedX && !movedY) {
+                vm.CurveViewModel.ClearSelect();
+            }
+        }
+    }
+
     abstract class CurveTransformState : NoteEditState {
         protected readonly UExpressionDescriptor descriptor;
         protected CurveSelection? initialSelection;
@@ -1271,8 +1640,7 @@ namespace OpenUtau.App.Views {
                 return ClampY(descriptor.CustomDefaultValue);
             }
 
-            return ClampY(Math.Round(
-                descriptor.min + (descriptor.max - descriptor.min) * (1 - point.Y / control.Bounds.Height)));
+            return ClampY(Math.Round(ExpressionZoom.ValueAt(descriptor, point.Y, control.Bounds.Height)));
         }
 
         protected int ClampTick(int tick) {
@@ -1320,7 +1688,8 @@ namespace OpenUtau.App.Views {
             }
 
             int deltaY = PointToCurveValue(point) - PointToCurveValue(startPoint);
-            double range = descriptor.max - descriptor.min;
+            var (shownMin, shownMax) = ExpressionZoom.Range(descriptor);
+            double range = shownMax - shownMin;
             if (range <= 0) {
                 return y;
             }
@@ -1596,108 +1965,6 @@ namespace OpenUtau.App.Views {
         }
     }
 
-    /// <summary>
-    /// DiffSinger: Shift+drag moves every non-vowel phoneme on all selected notes by the same tick delta.
-    /// </summary>
-    class PhonemeBatchConsonantMoveState : NoteEditState {
-        readonly List<(UNote leading, UPhoneme phoneme, int index, int startOffset)> targets = new();
-        protected override string? commandNameKey => "command.phoneme.edit";
-
-        public PhonemeBatchConsonantMoveState(
-            Control control,
-            PianoRollViewModel vm,
-            IValueTip valueTip,
-            IEnumerable<(UNote leading, UPhoneme phoneme, int index)> consonants)
-            : base(control, vm, valueTip) {
-            foreach (var (leading, phoneme, index) in consonants) {
-                targets.Add((leading, phoneme, index, 0));
-            }
-        }
-
-        public override void Begin(IPointer pointer, Point point) {
-            base.Begin(pointer, point);
-            for (int i = 0; i < targets.Count; i++) {
-                var t = targets[i];
-                targets[i] = (t.leading, t.phoneme, t.index, t.leading.GetPhonemeOverride(t.index).offset ?? 0);
-            }
-        }
-
-        public override void Update(IPointer pointer, Point point) {
-            var notesVm = vm.NotesViewModel;
-            if (notesVm.Part == null || targets.Count == 0) {
-                return;
-            }
-            int delta = notesVm.PointToTick(point) - notesVm.PointToTick(startPoint);
-            int partPos = notesVm.Part.position;
-            var project = notesVm.Project;
-            double tipMs = 0;
-            for (int i = 0; i < targets.Count; i++) {
-                var t = targets[i];
-                int offset = t.startOffset + delta;
-                DocManager.Inst.ExecuteCmd(new PhonemeOffsetCommand(
-                    notesVm.Part, t.leading, t.index, offset));
-                if (i == 0) {
-                    tipMs = project.timeAxis.TickPosToMsPos(t.phoneme.position + offset + partPos) - t.phoneme.PositionMs;
-                }
-            }
-            valueTip.UpdateValueTip($"{targets.Count} · {tipMs:0.0}ms");
-        }
-
-        /// <summary>
-        /// Collect non-vowel phonemes on every selected note's leading group.
-        /// </summary>
-        public static List<(UNote leading, UPhoneme phoneme, int index)> CollectConsonants(
-            UVoicePart part,
-            UTrack track,
-            IEnumerable<UNote> selectedNotes) {
-            var leadings = selectedNotes
-                .Select(n => n.Extends ?? n)
-                .Distinct()
-                .ToHashSet();
-            var result = new List<(UNote, UPhoneme, int)>();
-            if (leadings.Count == 0) {
-                return result;
-            }
-
-            var byLeading = new Dictionary<UNote, List<UPhoneme>>();
-            foreach (var phoneme in part.phonemes) {
-                var parent = phoneme.Parent;
-                if (parent == null) {
-                    continue;
-                }
-                var leading = parent.Extends ?? parent;
-                if (!leadings.Contains(leading)) {
-                    continue;
-                }
-                if (!byLeading.TryGetValue(leading, out var list)) {
-                    list = new List<UPhoneme>();
-                    byLeading[leading] = list;
-                }
-                list.Add(phoneme);
-            }
-
-            var dsPhonemizer = track.Phonemizer as Core.DiffSinger.DiffSingerBasePhonemizer;
-            foreach (var (leading, list) in byLeading) {
-                UPhoneme? fallbackVowel = null;
-                if (dsPhonemizer == null && list.Count > 0) {
-                    fallbackVowel = list
-                        .OrderBy(p => Math.Abs(p.position - leading.position))
-                        .First();
-                }
-                foreach (var phoneme in list) {
-                    bool isVowel = dsPhonemizer != null
-                        ? dsPhonemizer.IsVowelPhone(phoneme.phoneme ?? phoneme.rawPhoneme)
-                        : ReferenceEquals(phoneme, fallbackVowel);
-                    if (isVowel) {
-                        continue;
-                    }
-                    result.Add((leading, phoneme, phoneme.index));
-                }
-            }
-            return result;
-        }
-    }
-
     class PhonemeChangePreutterState : NoteEditState {
         public readonly UNote leadingNote;
         public readonly UPhoneme phoneme;
@@ -1894,8 +2161,6 @@ namespace OpenUtau.App.Views {
             drawsOverride = PitchTarget.DrawsOverride(vm.NotesViewModel);
         }
         public override void Begin(IPointer pointer, Point point) {
-            // Commands apply immediately; QueueValidate refreshes phrase.pitches
-            // once per frame (unlike VPIT, which uses a preview overlay).
             base.Begin(pointer, point);
             lastPoint = point;
         }
@@ -1909,7 +2174,7 @@ namespace OpenUtau.App.Views {
                         vm.NotesViewModel.PointToTick(lastPoint),
                         (float)(vm.NotesViewModel.PointToToneDouble(lastPoint) * 100),
                         vm.NotesViewModel.PointToTick(point),
-                        (float)(vm.NotesViewModel.PointToToneDouble(point) * 100), withinPart: true));
+                        (float)(vm.NotesViewModel.PointToToneDouble(point) * 100)));
                 }
                 lastPoint = point;
                 return;
@@ -1932,137 +2197,9 @@ namespace OpenUtau.App.Views {
                 vm.NotesViewModel.PointToTick(point),
                 (int)Math.Round(tone * 100 - pitch.Value),
                 vm.NotesViewModel.PointToTick(lastPitch == null ? point : lastPoint),
-                (int)Math.Round(tone * 100 - (lastPitch ?? pitch.Value)), withinPart: true));
+                (int)Math.Round(tone * 100 - (lastPitch ?? pitch.Value))));
             lastPitch = pitch;
             lastPoint = point;
-        }
-    }
-
-    /// <summary>
-    /// Draw absolute heard pitch via VPIT: mouse Y is the target pitch.
-    /// Stroke is previewed live as a single-valued curve (one pitch per tick);
-    /// VPIT is computed from base final pitch on mouse-up.
-    /// </summary>
-    class DrawVocoderPitchState : NoteEditState {
-        protected override bool ShowValueTip => false;
-        protected override string? commandNameKey => "command.pitch.draw";
-        private readonly Polyline previewLine;
-        /// <summary>tick → target pitch cents; always a function of tick (no self-crossing).</summary>
-        private readonly SortedDictionary<int, double> curve = new();
-        private int? lastTick;
-        const int step = 5;
-
-        public DrawVocoderPitchState(
-            Control control,
-            PianoRollViewModel vm,
-            IValueTip valueTip,
-            Polyline previewLine) : base(control, vm, valueTip) {
-            this.previewLine = previewLine;
-        }
-
-        public override void Begin(IPointer pointer, Point point) {
-            pointer.Capture(control);
-            startPoint = point;
-            curve.Clear();
-            lastTick = null;
-            AppendStroke(point);
-            previewLine.Stroke = ThemeManager.VocoderPitchBrush;
-            previewLine.StrokeDashArray = null; // solid (shared PitchPreviewLine is dashed for other tools)
-            previewLine.IsVisible = true;
-            RefreshPreview();
-        }
-
-        public override void Update(IPointer pointer, Point point) {
-            if (vm.NotesViewModel.Part == null) {
-                return;
-            }
-            AppendStroke(point);
-            RefreshPreview();
-        }
-
-        public override void End(IPointer pointer, Point point) {
-            AppendStroke(point);
-            ApplyStroke();
-            HidePreview();
-            pointer.Capture(null);
-        }
-
-        static int SnapTick(int tick) => (int)Math.Round(tick / (double)step) * step;
-
-        void AppendStroke(Point point) {
-            var notesVm = vm.NotesViewModel;
-            int tick = SnapTick(notesVm.PointToTick(point));
-            double pitchCents = notesVm.PointToToneDouble(point) * 100;
-            if (lastTick != null && lastTick.Value != tick) {
-                int t0 = lastTick.Value;
-                if (!curve.TryGetValue(t0, out double p0)) {
-                    p0 = pitchCents;
-                }
-                int dt = tick - t0;
-                int dir = Math.Sign(dt);
-                // Fill/overwrite the span (left or right) so the curve stays a
-                // single-valued function of tick — no truncate, or leftward
-                // drawing would delete the points just written.
-                for (int t = t0 + dir * step; dir > 0 ? t < tick : t > tick; t += dir * step) {
-                    double u = (t - t0) / (double)dt;
-                    curve[t] = p0 + (pitchCents - p0) * u;
-                }
-            }
-            curve[tick] = pitchCents;
-            lastTick = tick;
-        }
-
-        void RefreshPreview() {
-            var notesVm = vm.NotesViewModel;
-            var pts = new Points();
-            foreach (var (tick, pitchCents) in curve) {
-                pts.Add(notesVm.TickToneToPoint(tick, pitchCents / 100.0 - 0.5));
-            }
-            previewLine.Points = pts;
-        }
-
-        void HidePreview() {
-            previewLine.IsVisible = false;
-            previewLine.Points.Clear();
-            // Restore shared PitchPreviewLine defaults for line / S-curve / sine tools.
-            // ClearValue would wipe the XAML Stroke and leave later previews invisible.
-            PitchCurveState.ResetPreviewLineStyle(previewLine);
-        }
-
-        void ApplyStroke() {
-            var notesVm = vm.NotesViewModel;
-            if (notesVm.Part == null || curve.Count == 0) {
-                return;
-            }
-            DocManager.Inst.StartUndoGroup(commandNameKey, deferValidate: true);
-            try {
-                int? prevTick = null;
-                int prevY = 0;
-                foreach (var (tick, pitchCents) in curve) {
-                    var samplePoint = notesVm.TickToneToPoint(tick, pitchCents / 100.0);
-                    double? basePitch = notesVm.HitTest.SampleFinalPitch(samplePoint)
-                        ?? notesVm.HitTest.SamplePitch(samplePoint);
-                    if (basePitch == null) {
-                        continue;
-                    }
-                    int y = (int)Math.Round(pitchCents - basePitch.Value);
-                    if (prevTick == null) {
-                        DocManager.Inst.ExecuteCmd(new SetCurveCommand(
-                            notesVm.Project, notesVm.Part,
-                            Core.DiffSinger.DiffSingerUtils.VPIT,
-                            tick, y, tick, y, withinPart: true));
-                    } else {
-                        DocManager.Inst.ExecuteCmd(new SetCurveCommand(
-                            notesVm.Project, notesVm.Part,
-                            Core.DiffSinger.DiffSingerUtils.VPIT,
-                            tick, y, prevTick.Value, prevY, withinPart: true));
-                    }
-                    prevTick = tick;
-                    prevY = y;
-                }
-            } finally {
-                DocManager.Inst.EndUndoGroup();
-            }
         }
     }
 
@@ -2183,7 +2320,6 @@ namespace OpenUtau.App.Views {
         public void HidePreview() {
             previewLine.IsVisible = false;
             previewLine.Points.Clear();
-            ResetPreviewLineStyle(previewLine);
         }
 
         /// <summary>Called by PianoRoll to cancel the edit (e.g. right-click during adjusting).</summary>
@@ -2195,17 +2331,7 @@ namespace OpenUtau.App.Views {
         }
 
         private void ShowPreview() {
-            ResetPreviewLineStyle(previewLine);
             previewLine.IsVisible = true;
-        }
-
-        /// <summary>
-        /// Shared PitchPreviewLine defaults (dashed AccentBrush1). VPIT uses a solid
-        /// vocoder brush and must restore these so curve tools stay visible.
-        /// </summary>
-        public static void ResetPreviewLineStyle(Polyline previewLine) {
-            previewLine.Stroke = ThemeManager.AccentBrush1;
-            previewLine.StrokeDashArray = new Avalonia.Collections.AvaloniaList<double> { 4, 2 };
         }
 
         private void InitDefaultParams() {
@@ -2290,7 +2416,7 @@ namespace OpenUtau.App.Views {
                     .Select(s => (s.tick, (float)(s.tone * 100)))
                     .ToList();
                 if (values.Count > 0) {
-                    DocManager.Inst.ExecuteCmd(new SetMaskedCurveValuesCommand(notesVm.Part, Core.Format.Ustx.PITO, values, withinPart: true));
+                    DocManager.Inst.ExecuteCmd(new SetMaskedCurveValuesCommand(notesVm.Part, Core.Format.Ustx.PITO, values));
                 }
                 return;
             }
@@ -2321,16 +2447,15 @@ namespace OpenUtau.App.Views {
                     if (oldXs[i] < startTick) { newXs.Add(oldXs[i]); newYs.Add(oldYs[i]); }
                 }
                 // Insert start boundary anchor if there's a gap
-                if (startAnchor.HasValue && part.ContainsTick(startAnchor.Value.Item1)) {
+                if (startAnchor.HasValue) {
                     var (ax, ay) = startAnchor.Value;
                     if (newXs.Count == 0 || newXs[newXs.Count - 1] < ax) {
                         newXs.Add(ax); newYs.Add(ay);
                     }
                 }
-                // The piano roll shows the track around the part, where the curve has no effect.
-                foreach (var (x, y) in curveSamples.Where(sample => part.ContainsTick(sample.Item1))) { newXs.Add(x); newYs.Add(y); }
+                foreach (var (x, y) in curveSamples) { newXs.Add(x); newYs.Add(y); }
                 // Insert end boundary anchor if there's a gap
-                if (endAnchor.HasValue && part.ContainsTick(endAnchor.Value.Item1)) {
+                if (endAnchor.HasValue) {
                     var (ax, ay) = endAnchor.Value;
                     newXs.Add(ax); newYs.Add(ay);
                 }
@@ -2342,14 +2467,14 @@ namespace OpenUtau.App.Views {
                 // Insert start boundary anchor if there's a gap
                 if (startAnchor.HasValue) {
                     var (ax, ay) = startAnchor.Value;
-                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, ax, ay, ax, ay, withinPart: true));
+                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, ax, ay, ax, ay));
                 }
                 foreach (var (x, y) in curveSamples)
-                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, x, y, x, y, withinPart: true));
+                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, x, y, x, y));
                 // Insert end boundary anchor if there's a gap
                 if (endAnchor.HasValue) {
                     var (ax, ay) = endAnchor.Value;
-                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, ax, ay, ax, ay, withinPart: true));
+                    DocManager.Inst.ExecuteCmd(new SetCurveCommand(project, part, Core.Format.Ustx.PITD, ax, ay, ax, ay));
                 }
             }
         }
@@ -2422,7 +2547,7 @@ namespace OpenUtau.App.Views {
             if (drawsOverride) {
                 float cents = (float)(notesVm.PointToToneDouble(point) * 100);
                 DocManager.Inst.ExecuteCmd(new SetMaskedCurveCommand(
-                    part, Core.Format.Ustx.PITO, notesVm.PointToTick(lastPoint), cents, notesVm.PointToTick(point), cents, withinPart: true));
+                    part, Core.Format.Ustx.PITO, notesVm.PointToTick(lastPoint), cents, notesVm.PointToTick(point), cents));
                 return;
             }
             int tick = notesVm.PointToTick(point);
@@ -2434,8 +2559,6 @@ namespace OpenUtau.App.Views {
             double tone = notesVm.PointToToneDouble(point);
             int y = (int)Math.Round(tone * 100 - pitch.Value);
             if (overwrite) {
-                // The piano roll shows the track around the part, where the curve has no effect.
-                if (!part.ContainsTick(tick)) return;
                 var curve = part.curves.FirstOrDefault(c => c.abbr == Core.Format.Ustx.PITD);
                 var oldXs = curve != null ? curve.xs.ToArray() : Array.Empty<int>();
                 var oldYs = curve != null ? curve.ys.ToArray() : Array.Empty<int>();
@@ -2453,7 +2576,7 @@ namespace OpenUtau.App.Views {
                 DocManager.Inst.ExecuteCmd(new SetCurveCommand(
                     notesVm.Project, part, Core.Format.Ustx.PITD,
                     notesVm.PointToTick(point), y,
-                    notesVm.PointToTick(lastPoint), y, withinPart: true));
+                    notesVm.PointToTick(lastPoint), y));
             }
         }
 
@@ -2498,17 +2621,10 @@ namespace OpenUtau.App.Views {
             switch (mode) {
                 case CurveMode.Sine:
                     double center = startTone + (endTone - startTone) * t;
-                    double sp = spacingOverride ?? spacingTicks;
-                    double fadeTicks = Math.Max(step, Math.Min(totalTicks * 0.1, sp));
-                    double fadeIn = Math.Clamp((tick - sineStartTick) / fadeTicks, 0, 1);
-                    double fadeOut = Math.Clamp((sineStartTick + totalTicks - tick) / fadeTicks, 0, 1);
-                    double envelope = Math.Min(fadeIn, fadeOut);
-                    double phase = 2 * Math.PI * (tick - sineStartTick) / sp;
-                    return center + Math.Sin(phase) * amplitudeCents / 100.0 * envelope;
+                    double ratio = UCurve.SineRatio(tick - sineStartTick, totalTicks, spacingOverride ?? spacingTicks);
+                    return center + ratio * amplitudeCents / 100.0;
                 case CurveMode.SCurve:
-                    double a = Math.Pow(t, scurveStrength);
-                    double b = Math.Pow(1 - t, scurveStrength);
-                    return startTone + (endTone - startTone) * (a / (a + b));
+                    return startTone + (endTone - startTone) * UCurve.SCurveRatio(t, scurveStrength);
                 default:
                     return startTone + (endTone - startTone) * t;
             }
@@ -2554,7 +2670,7 @@ namespace OpenUtau.App.Views {
                 values.Add((tick, (float)(total / count)));
             }
             if (values.Count > 0) {
-                DocManager.Inst.ExecuteCmd(new SetMaskedCurveValuesCommand(part, Core.Format.Ustx.PITO, values, withinPart: true));
+                DocManager.Inst.ExecuteCmd(new SetMaskedCurveValuesCommand(part, Core.Format.Ustx.PITO, values));
             }
         }
         private double GetPitch(int tick, UCurve? curve = null) {
@@ -2592,7 +2708,7 @@ namespace OpenUtau.App.Views {
                     vm.NotesViewModel.Part,
                     Core.Format.Ustx.PITD,
                     tick, pitch,
-                    tick, pitch, withinPart: true));
+                    tick, pitch));
         }
     }
 
@@ -2601,7 +2717,6 @@ namespace OpenUtau.App.Views {
         public override MouseButton MouseButton => MouseButton.Right;
         protected override bool ShowValueTip => false;
         protected override string? commandNameKey => "command.pitch.reset";
-        private readonly string curveAbbr;
         Point lastPoint;
 
         private readonly bool drawsOverride;
@@ -2609,9 +2724,7 @@ namespace OpenUtau.App.Views {
         public ResetPitchState(
             Control control,
             PianoRollViewModel vm,
-            IValueTip valueTip,
-            string? curveAbbr = null) : base(control, vm, valueTip) {
-            this.curveAbbr = curveAbbr ?? Core.Format.Ustx.PITD;
+            IValueTip valueTip) : base(control, vm, valueTip) {
             drawsOverride = PitchTarget.DrawsOverride(vm.NotesViewModel);
         }
         public override void Begin(IPointer pointer, Point point) {
@@ -2635,11 +2748,11 @@ namespace OpenUtau.App.Views {
             DocManager.Inst.ExecuteCmd(new SetCurveCommand(
                 vm.NotesViewModel.Project,
                 vm.NotesViewModel.Part,
-                curveAbbr,
+                Core.Format.Ustx.PITD,
                 vm.NotesViewModel.PointToTick(point),
                 0,
                 vm.NotesViewModel.PointToTick(lastPoint),
-                0, withinPart: true));
+                0));
             lastPoint = point;
         }
     }

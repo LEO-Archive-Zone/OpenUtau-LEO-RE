@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl x:CompileBindings="False" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -13,36 +13,6 @@
   <StackPanel Spacing="6">
     <TextBlock Text="{DynamicResource prefs.appearance.section.theme}" Margin="0,10,0,0" FontWeight="Bold"/>
     <views:ThemePickerControl DataContext="{Binding}"/>
-    <TextBlock Text="{DynamicResource prefs.appearance.uiscale}" Margin="0,10,0,0"/>
-    <Grid ColumnDefinitions="44,*,Auto" Margin="0,4,0,0">
-      <TextBlock Grid.Column="0" Text="{Binding UiScale, StringFormat={}{0:P0}}"
-                 VerticalAlignment="Center"/>
-      <Slider x:Name="UiScaleSlider" Grid.Column="1" Classes="fader" Margin="8,0"
-              Minimum="0.75" Maximum="2.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
-              Value="{Binding UiScale}"/>
-      <Button Grid.Column="2" Content="100%" MinWidth="60" HorizontalContentAlignment="Center"
-              Command="{Binding ResetUiScale}"/>
-    </Grid>
-    <TextBlock Text="{DynamicResource prefs.appearance.customfont}" Margin="0,10,0,0"/>
-    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2,0,0">
-      <TextBlock Grid.Column="0" Text="{Binding UiFontPath}" TextWrapping="Wrap" VerticalAlignment="Center"
-                 Margin="4,0,6,0" IsVisible="{Binding UiFontPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-      <TextBlock Grid.Column="0" Text="{DynamicResource prefs.appearance.customfont.none}" VerticalAlignment="Center"
-                 Margin="4,0,6,0" IsVisible="{Binding UiFontPath, Converter={x:Static StringConverters.IsNullOrEmpty}}"/>
-      <Button Grid.Column="1" Content="{DynamicResource button.select}" Click="SelectUiFont" Margin="0,0,5,0"/>
-      <Button Grid.Column="2" Content="{DynamicResource button.reset}" Click="ResetUiFont"/>
-    </Grid>
-    <TextBlock Text="{DynamicResource prefs.appearance.customfont.family}" Margin="0,4,0,0"/>
-    <ComboBox ItemsSource="{Binding UiFontFamilies}" SelectedItem="{Binding UiFontFamily}"
-              Margin="0,2,0,0" MaxDropDownHeight="320"/>
-    <Grid Margin="0,5,0,0" ColumnDefinitions="*,Auto">
-      <TextBlock Text="{DynamicResource prefs.appearance.customfont.notes}" HorizontalAlignment="Left"/>
-      <ToggleSwitch Grid.Column="1" IsChecked="{Binding UseUiFontForNotes}"/>
-    </Grid>
-    <Grid Margin="0,5,0,0" ColumnDefinitions="*,Auto">
-      <TextBlock Text="{DynamicResource prefs.appearance.reduceanimations}" HorizontalAlignment="Left"/>
-      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReduceAnimations}"/>
-    </Grid>
 
     <TextBlock Text="{DynamicResource prefs.appearance.section.trackcolors}" Margin="0,16,0,0" FontWeight="Bold"/>
     <Grid ColumnDefinitions="*,Auto">
@@ -53,8 +23,12 @@
       <TextBlock Text="{DynamicResource prefs.appearance.tintpianorollbackgroundwithtrackcolor}" HorizontalAlignment="Left"/>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding TintPianoRollBackgroundWithTrackColor}"/>
     </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{DynamicResource prefs.appearance.cycletwilighttrackcolors}" HorizontalAlignment="Left"/>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding CycleTwilightTrackColors}"/>
+    </Grid>
     <TextBlock Text="{DynamicResource prefs.appearance.defaulttrackcolor}" Margin="0,4,0,0" FontWeight="SemiBold"/>
-    <ListBox ItemsSource="{Binding TrackColors}" SelectedItem="{Binding DefaultTrackColor}"
+    <ListBox ItemsSource="{Binding TrackColors}" SelectedItem="{Binding DefaultTrackColor}" IsEnabled="{Binding !CycleTwilightTrackColors}"
              Classes="defaultTrackColorPicker" Background="Transparent" HorizontalAlignment="Stretch">
       <ListBox.ItemTemplate>
         <DataTemplate>
@@ -89,12 +63,69 @@
     </ListBox>
 
     <TextBlock Text="{DynamicResource prefs.appearance.section.pianoroll}" Margin="0,16,0,0" FontWeight="Bold"/>
+    <TextBlock Text="{DynamicResource prefs.appearance.pianokeystyle}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding PianoKeyStyle}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianokeystyle.legacy}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianokeystyle.modern}"/>
+    </c:WorkspacePanelComboBox>
+    <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding IsModernPianoKeyStyle}">
+      <TextBlock Text="{DynamicResource prefs.appearance.pianokeynames}" HorizontalAlignment="Left"/>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowPianoKeyNames}"/>
+    </Grid>
+    <TextBlock Text="{DynamicResource prefs.appearance.pianosound}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding PianoSound}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianosound.legacy}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianosound.synth}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianosound.piano}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.pianosound.voicebank}"/>
+    </c:WorkspacePanelComboBox>
     <TextBlock Text="{DynamicResource prefs.appearance.degree}" FontWeight="SemiBold"/>
     <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
                               SelectedIndex="{Binding DegreeStyle}">
       <ComboBoxItem Content="{DynamicResource prefs.appearance.degree.off}"/>
       <ComboBoxItem Content="{DynamicResource prefs.appearance.degree.solfege}"/>
       <ComboBoxItem Content="{DynamicResource prefs.appearance.degree.numbered}"/>
+    </c:WorkspacePanelComboBox>
+    <TextBlock Text="{DynamicResource prefs.appearance.notephonemes}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="{DynamicResource prefs.appearance.notephonemes.tip}"
+                              SelectedIndex="{Binding NotePhonemes}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notephonemes.off}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notephonemes.above}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notephonemes.below}"/>
+    </c:WorkspacePanelComboBox>
+    <TextBlock Text="{DynamicResource prefs.appearance.playbackanimation}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding PlaybackAnimation}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.playbackanimation.legacy}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.playbackanimation.modern}"/>
+    </c:WorkspacePanelComboBox>
+    <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding IsModernPlaybackAnimation}">
+      <TextBlock Text="{DynamicResource prefs.appearance.dimsungnotes}" HorizontalAlignment="Left"/>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding DimSungNotes}"/>
+    </Grid>
+    <TextBlock Text="{DynamicResource prefs.appearance.transportposition}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding TransportPosition}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportposition.left}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportposition.center}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportposition.right}"/>
+    </c:WorkspacePanelComboBox>
+    <TextBlock Text="{DynamicResource prefs.appearance.transportstyle}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding TransportStyle}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportstyle.legacy}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportstyle.modern}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.transportstyle.daw}"/>
+    </c:WorkspacePanelComboBox>
+    <TextBlock Text="{DynamicResource prefs.curvefollow}" FontWeight="SemiBold"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding CurveFollow}">
+      <ComboBoxItem Content="{DynamicResource prefs.curvefollow.off}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.curvefollow.pitch}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.curvefollow.all}"/>
     </c:WorkspacePanelComboBox>
     <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="{DynamicResource prefs.appearance.showportrait}" HorizontalAlignment="Left"/>
@@ -103,10 +134,6 @@
     <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="{DynamicResource prefs.appearance.showghostnotes}" HorizontalAlignment="Left"/>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowGhostNotes}"/>
-    </Grid>
-    <Grid ColumnDefinitions="*,Auto">
-      <TextBlock Text="{DynamicResource prefs.appearance.renderbackground}" HorizontalAlignment="Left"/>
-      <ToggleSwitch Grid.Column="1" IsChecked="{Binding RenderStatusInTrackBar}"/>
     </Grid>
     <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="{DynamicResource prefs.appearance.notehoverglow}" HorizontalAlignment="Left"/>
@@ -119,6 +146,10 @@
     <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="{DynamicResource prefs.appearance.playbacknotebounce}" HorizontalAlignment="Left"/>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowPlaybackNoteBounce}"/>
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{DynamicResource prefs.appearance.reduceanimations}" HorizontalAlignment="Left"/>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReduceAnimations}"/>
     </Grid>
     <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="{DynamicResource prefs.appearance.shownoteborder}" HorizontalAlignment="Left"/>
@@ -134,7 +165,25 @@
       <Slider Grid.Column="4" Classes="fader" Minimum="0.5" Maximum="4" TickFrequency="0.5"
               IsSnapToTickEnabled="true" Value="{Binding NoteBorderThickness}"/>
     </Grid>
-    <Grid ColumnDefinitions="Auto,8,40,8,*" Margin="0,2,0,0">
+    <TextBlock FontWeight="SemiBold" Margin="0,8,0,0"
+               Text="{DynamicResource prefs.appearance.notestyle}"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding NoteStyle}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notestyle.solid}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notestyle.liquid}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.notestyle.gas}"/>
+    </c:WorkspacePanelComboBox>
+    <TextBlock FontWeight="SemiBold" Margin="0,8,0,0"
+               Text="{DynamicResource prefs.appearance.noteshape}"/>
+    <c:WorkspacePanelComboBox Classes="workspacePanelCombo" HorizontalAlignment="Stretch"
+                              SelectedIndex="{Binding NoteShape}">
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.noteshape.rounded}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.noteshape.box}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.noteshape.capsule}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.noteshape.bevel}"/>
+      <ComboBoxItem Content="{DynamicResource prefs.appearance.noteshape.leaf}"/>
+    </c:WorkspacePanelComboBox>
+    <Grid ColumnDefinitions="Auto,8,40,8,*" Margin="0,2,0,0" IsEnabled="{Binding IsGasNoteStyle}">
       <TextBlock Grid.Column="0" Text="{DynamicResource prefs.appearance.noteopacity}"/>
       <TextBlock Grid.Column="2">
         <TextBlock.Text>
@@ -144,7 +193,7 @@
       <Slider Grid.Column="4" Classes="fader" Minimum="0.05" Maximum="1" TickFrequency="0.01"
               IsSnapToTickEnabled="true" Value="{Binding NoteOpacity}"/>
     </Grid>
-    <Grid ColumnDefinitions="Auto,8,20,8,*" Margin="0,2,0,0">
+    <Grid ColumnDefinitions="Auto,8,20,8,*" Margin="0,2,0,0" IsEnabled="{Binding IsRoundedNoteShape}">
       <TextBlock Grid.Column="0" Text="{DynamicResource prefs.appearance.notecornerradius}"/>
       <TextBlock Grid.Column="2">
         <TextBlock.Text>

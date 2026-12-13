@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,12 +17,6 @@ namespace OpenUtau.Core.Render {
     /// </summary>
     public class RenderResult {
         public float[] samples;
-
-        /// <summary>
-        /// Optional piano-roll waveform buffer. When set, may differ from <see cref="samples"/>
-        /// (e.g. DiffSinger display-only HardCompose). Play/export always use <see cref="samples"/>.
-        /// </summary>
-        public float[] waveformSamples;
 
         /// <summary>
         /// The length of leading samples.
@@ -102,8 +96,8 @@ namespace OpenUtau.Core.Render {
     /// </summary>
     public interface IRenderer {
         USingerType SingerType { get; }
-        bool SupportsRenderPitch { get; }
-        bool SupportsRealCurve { get { return false; } }
+        bool SupportsRenderPitch => false;
+        bool SupportsRealCurve => false;
         bool SupportsPhonemeEnvelope => true;
         bool SupportsExpression(UExpressionDescriptor descriptor);
         RenderResult Layout(RenderPhrase phrase);

@@ -34,6 +34,7 @@ namespace OpenUtau.App {
         public static IPen AccentPen1 = new Pen(Brushes.White);
         public static IPen AccentPen1Thickness2 = new Pen(Brushes.White);
         public static IPen AccentPen1Thickness3 = new Pen(Brushes.White);
+        public static IPen AccentPen1Thickness4 = new Pen(Brushes.White);
         public static IBrush AccentBrush1Semi = Brushes.Gray;
         public static IBrush AccentBrush1Note = Brushes.White;
         public static IBrush AccentBrush1NoteSemi = Brushes.Gray;
@@ -41,8 +42,8 @@ namespace OpenUtau.App {
         public static IPen AccentPen2 = new Pen(Brushes.White);
         public static IPen AccentPen2Thickness2 = new Pen(Brushes.White);
         public static IPen AccentPen2Thickness3 = new Pen(Brushes.White);
+        public static IPen AccentPen2Thickness4 = new Pen(Brushes.White);
         public static IBrush AccentBrush2Semi = Brushes.Gray;
-        public static IBrush VocoderPitchBrush = Brushes.Orange;
         public static IBrush AccentBrush3 = Brushes.Gray;
         public static IPen AccentPen3 = new Pen(Brushes.White);
         public static IPen AccentPen3Thick = new Pen(Brushes.White);
@@ -91,7 +92,30 @@ namespace OpenUtau.App {
         private static Color? s_defaultBlackKeyColorRight;
         private static IPen? s_defaultFinalPitchPen;
 
+        /// <summary>LEO's twilight palette, built from a base color and a brighter one.</summary>
+        static TrackColor Twilight(string name, string normal, string bright) {
+            var p = TrackColorPalette.Generate(Color.Parse(normal), Color.Parse(bright));
+            return new TrackColor(name, p.AccentColor, p.DarkColor, p.LightColor, p.CenterKeyColor,
+                p.NoteColor, p.NoteColorPressed, p.NoteBorderColor, p.NoteBorderColorPressed, p.NoteColorEmpty);
+        }
+
         static readonly TrackColor[] BuiltInTrackColors = {
+                Twilight("Midnight Blue", "#3A4CC0", "#8C9AEB"),
+                // Kept so projects saved with it keep their color; no longer in the cycle.
+                Twilight("Dusk Indigo", "#6A5AE0", "#A69CF0"),
+                Twilight("Twilight Violet", "#9A55D8", "#C59AEC"),
+                Twilight("Orchid", "#C35BC4", "#DFA0E0"),
+                Twilight("Rose", "#E2609A", "#F2A2C4"),
+                Twilight("Coral", "#F2785A", "#F8B09E"),
+                Twilight("Amber", "#FFA552", "#FFCB96"),
+                Twilight("Regulus Gold", "#F7C95E", "#FBE19F"),
+                // Neon (80s Miami sunset) colors.
+                Twilight("Hot Pink", "#FF2E88", "#FF8CC0"),
+                Twilight("Sunset Orange", "#FF7A3D", "#FFB38A"),
+                Twilight("Aqua", "#19D3C5", "#8EF0E8"),
+                Twilight("Neon Purple", "#A23BEC", "#D196F7"),
+                Twilight("Palm Yellow", "#FFD23F", "#FFE89A"),
+                Twilight("Ocean Blue", "#1E90FF", "#8CC6FF"),
                 new TrackColor("Flamingo", "#D491AA", "#E06C96", "#EBB7CC", "#F4D4E3", "#66AC7288", "#C2708E", "#D491AA", "#EBCFDC", "#1AAC7288"),
                 new TrackColor("Cherry", "#D93A3F", "#C02A2F", "#DB555A", "#F8CCCE", "#669E2E32", "#AF3136", "#C02A2F", "#F5B7B9", "#1A9E2E32"),
                 new TrackColor("Peach", "#FF8A65", "#FF7043", "#FFB59E", "#FFE2D9", "#70F5683D", "#E07352", "#FFAB91", "#FFD5C8", "#1AF5683D"),
@@ -168,6 +192,7 @@ namespace OpenUtau.App {
                 AccentPen1 = new Pen(AccentBrush1);
                 AccentPen1Thickness2 = new Pen(AccentBrush1, 2);
                 AccentPen1Thickness3 = new Pen(AccentBrush1, 3);
+                AccentPen1Thickness4 = new Pen(AccentBrush1, 4);
             }
             if (resDict.TryGetResource("AccentBrush1Semi", themeVariant, out outVar)) {
                 AccentBrush1Semi = (IBrush)outVar!;
@@ -183,14 +208,10 @@ namespace OpenUtau.App {
                 AccentPen2 = new Pen(AccentBrush2, 1);
                 AccentPen2Thickness2 = new Pen(AccentBrush2, 2);
                 AccentPen2Thickness3 = new Pen(AccentBrush2, 3);
+                AccentPen2Thickness4 = new Pen(AccentBrush2, 4);
             }
             if (resDict.TryGetResource("AccentBrush2Semi", themeVariant, out outVar)) {
                 AccentBrush2Semi = (IBrush)outVar!;
-            }
-            if (resDict.TryGetResource("VocoderPitchBrush", themeVariant, out outVar)) {
-                VocoderPitchBrush = (IBrush)outVar!;
-            } else {
-                VocoderPitchBrush = new SolidColorBrush(Color.Parse("#FF9F43"));
             }
             if (resDict.TryGetResource("AccentBrush3", themeVariant, out outVar)) {
                 AccentBrush3 = (IBrush)outVar!;
@@ -366,6 +387,19 @@ namespace OpenUtau.App {
                     AccentBrush1NoteSemi = new SolidColorBrush(noteColor) { Opacity = 0.5 };
                 }
 
+                // Icons on the track color: white, or near black where the color is light.
+                if (resDict["SelectedTrackAccentBrush"] is ISolidColorBrush accentBrush) {
+                    var c = accentBrush.Color;
+                    bool light = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 165;
+                    resDict["SelectedTrackOnAccentBrush"] = new SolidColorBrush(light ? Color.Parse("#202020") : Avalonia.Media.Colors.White);
+                    // DAW Player display digits: the track color, made lighter until it reads well on the dark display.
+                    var digits = c;
+                    for (double w = 0.9; w > 0 && 0.299 * digits.R + 0.587 * digits.G + 0.114 * digits.B < 140; w -= 0.1) {
+                        digits = BlendColorsWeighted(c, Avalonia.Media.Colors.White, w);
+                    }
+                    resDict["DawDisplayDigitBrush"] = new SolidColorBrush(digits);
+                }
+
                 SetKeyboardBrush();
             } catch { }
         }
@@ -488,7 +522,7 @@ namespace OpenUtau.App {
         }
 
         /// <summary>Blends two colors; <paramref name="weightA"/> is the fraction of <paramref name="a"/> (0–1).</summary>
-        private static Color BlendColorsWeighted(Color a, Color b, double weightA) {
+        internal static Color BlendColorsWeighted(Color a, Color b, double weightA) {
             weightA = System.Math.Clamp(weightA, 0, 1);
             double weightB = 1 - weightA;
             return Color.FromArgb(
@@ -532,29 +566,6 @@ namespace OpenUtau.App {
         public static string GetString(string key) {
             TryGetString(key, out string value);
             return value;
-        }
-
-        /// <summary>
-        /// Expands <c>&lt;translate:key&gt;</c> tags using resource strings.
-        /// Unresolved tags are left as-is so Core English fallbacks remain readable.
-        /// </summary>
-        public static string ExpandTranslateTags(string? text) {
-            if (string.IsNullOrEmpty(text) || !text.Contains("<translate:", StringComparison.Ordinal)) {
-                return text ?? string.Empty;
-            }
-            try {
-                var matches = System.Text.RegularExpressions.Regex.Matches(text, "<translate:(.*?)>");
-                foreach (System.Text.RegularExpressions.Match match in matches) {
-                    if (TryGetString(match.Groups[1].Value, out string translated)
-                        && !string.IsNullOrEmpty(translated)
-                        && translated != match.Groups[1].Value) {
-                        text = text.Replace(match.Value, translated);
-                    }
-                }
-            } catch {
-                // Keep original text on regex/resource failure.
-            }
-            return text;
         }
 
         public static bool TryGetString(string key, out string value) {

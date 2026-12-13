@@ -18,12 +18,11 @@ namespace OpenUtau.App.Controls {
 
         private int index;
 
+
         public ExpSelector() {
             InitializeComponent();
-            var vm = new ExpSelectorViewModel();
-            DataContext = vm;
-            vm.Index = Index;
-            vm.RequestCloseMenu = () => ExpPickerMenu?.Close();
+            DataContext = new ExpSelectorViewModel();
+            ((ExpSelectorViewModel)DataContext!).Index = Index;
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
@@ -33,16 +32,8 @@ namespace OpenUtau.App.Controls {
             }
         }
 
-        void OnPointerPressed(object sender, PointerPressedEventArgs e) {
-            var point = e.GetCurrentPoint(this);
-            if (!point.Properties.IsLeftButtonPressed) {
-                return;
-            }
-            var vm = (ExpSelectorViewModel)DataContext!;
-            vm.OnSelected(true);
-            // Must open on the control the menu is attached to (this UserControl).
-            ExpPickerMenu?.Open(this);
-            e.Handled = true;
+        private void TextBlockPointerPressed(object sender, PointerPressedEventArgs e) {
+            ((ExpSelectorViewModel)DataContext!).OnSelected(true);
         }
 
         public void SelectExp() {

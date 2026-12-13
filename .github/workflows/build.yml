@@ -19,25 +19,11 @@ on:
         default: true
         description: "Draft"
 
-# DEPRECATED: Windows packaging here still uses NSIS + NetSparkle appcasts.
-# The app now uses Velopack (see .github/workflows/release-lunai.yml).
-# Do not publish releases from this workflow -- users would get an installer
-# that cannot update via Help -> Check for Update.
 env:
   release-name: ${{ inputs.version }}${{ inputs.beta && ' Beta' || '' }}
 
 jobs:
-  guard:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Refuse accidental NSIS/NetSparkle release
-        run: |
-          echo "::error::This workflow is deprecated for releases. Use 'Release Build New' (release-lunai.yml) which packs Velopack Setup + update feeds."
-          echo "build.yml still contains legacy NSIS/appcast steps and must not ship Windows installers after the Velopack migration."
-          exit 1
-
   build:
-    if: false # kept for history; enable only after porting to Velopack like release-lunai.yml
     runs-on: ${{ matrix.arch.runs-on }}
 
     strategy:
@@ -45,8 +31,10 @@ jobs:
       matrix:
         arch:
           - { name: win-x64, rid: win-x64, arch: x64, os: win, runs-on: windows-latest }
+          - { name: win-x86, rid: win-x86, arch: x86, os: win, runs-on: windows-latest }
           - { name: win-arm64, rid: win-arm64, arch: arm64, os: win, runs-on: windows-latest }
-          - { name: osx-arm64, rid: osx-arm64, arch: arm64, os: osx, runs-on: macos-latest }
+          - { name: osx-x64, rid: osx-x64, arch: x64, os: osx, runs-on: macos-15-intel }
+          - { name: osx-arm64, rid: osx-arm64, arch: arm64, os: osx, runs-on: macos-15-intel }
           - { name: linux-x64, rid: linux-x64, arch: x64, os: linux, runs-on: ubuntu-latest, linuxarch: x86_64}
           - { name: linux-arm64, rid: linux-arm64, arch: arm64, os: linux, runs-on: ubuntu-latest, linuxarch: aarch64}
 
@@ -56,7 +44,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            10.0.x
+            6.0.x
+            8.0.x
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -83,7 +72,7 @@ jobs:
 
       # Test
       - name: Test
-        run: dotnet run --project OpenUtau.Test/OpenUtau.Test.csproj
+        run: dotnet test OpenUtau.Test
 
       # Build
       - name: Restore
@@ -96,21 +85,7 @@ jobs:
       - name: Build (MacOS)
         run: dotnet msbuild OpenUtau -t:BundleApp -p:Configuration=Release -p:RuntimeIdentifier=${{ matrix.arch.rid }} -p:UseAppHost=true -p:SelfContained=true -p:OutputPath=../bin/${{ matrix.arch.name }}/
         if: ${{ matrix.arch.os == 'osx' }}
-
-      # The macOS runner is a plugin execution provider: without its library in the
-      # bundle the app silently falls back to CPU, so fail the build here instead.
-      - name: Verify WebGPU execution provider is bundled (macOS)
-        run: |
-          app="bin/${{ matrix.arch.name }}/publish/OpenUtau.app"
-          lib=$(find "$app" -name 'libonnxruntime_providers_webgpu.dylib' -print -quit)
-          if [ -z "$lib" ]; then
-            echo "::error::libonnxruntime_providers_webgpu.dylib is missing from $app"
-            find "$app" -name '*onnxruntime*' -print
-            exit 1
-          fi
-          echo "WebGPU plugin library: $lib"
-        if: ${{ matrix.arch.os == 'osx' }}
-
+      
       - name: Write release channel info
         run: "@{Beta=$${{ inputs.beta }}} | ConvertTo-Json > bin/${{ matrix.arch.name }}/prefs-default.json"
         shell: pwsh
@@ -126,19 +101,19 @@ jobs:
         if: ${{ matrix.arch.os == 'win' }}
 
       - name: Set executable permission
-        run: chmod +x bin/${{ matrix.arch.name }}/OpenUtau-Lunai
+        run: chmod +x bin/${{ matrix.arch.name }}/OpenUtau-LEO
         if: ${{ matrix.arch.os == 'linux' }}
 
       - name: Zip
         run: |
           cd bin/${{ matrix.arch.name }}
-          7z a ../../OpenUtau-Lunai-${{ matrix.arch.name }}.zip *
+          7z a ../../OpenUtau-LEO-${{ matrix.arch.name }}.zip *
         if: ${{ matrix.arch.os == 'win' }}
 
       - name: Tar.gz
         run: |
           cd bin/${{ matrix.arch.name }}
-          tar -czf ../../OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz *
+          tar -czf ../../OpenUtau-LEO-${{ matrix.arch.name }}.tar.gz *
         if: ${{ matrix.arch.os == 'linux' }}
 
       # Create Installer
@@ -203,50 +178,50 @@ jobs:
       # Upload Artifacts
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz
-          path: OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz
+          name: OpenUtau-LEO-${{ matrix.arch.name }}.tar.gz
+          path: OpenUtau-LEO-${{ matrix.arch.name }}.tar.gz
         if: ${{ !inputs.release && matrix.arch.os == 'linux' }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-Lunai-${{ matrix.arch.name }}.zip
-          path: OpenUtau-Lunai-${{ matrix.arch.name }}.zip
+          name: OpenUtau-LEO-${{ matrix.arch.name }}.zip
+          path: OpenUtau-LEO-${{ matrix.arch.name }}.zip
         if: ${{ !inputs.release && matrix.arch.os == 'win' }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-Lunai-${{ matrix.arch.name }}.exe
-          path: OpenUtau-Lunai-${{ matrix.arch.name }}.exe
+          name: OpenUtau-LEO-${{ matrix.arch.name }}.exe
+          path: OpenUtau-LEO-${{ matrix.arch.name }}.exe
         if: ${{ !inputs.release && matrix.arch.os == 'win' }}
       
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-Lunai-${{ matrix.arch.name }}.AppImage
+          name: OpenUtau-LEO-${{ matrix.arch.name }}.AppImage
           path: OpenUtau-${{ matrix.arch.linuxarch }}.AppImage
         if: ${{ !inputs.release && matrix.arch.os == 'linux' }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-Lunai-${{ matrix.arch.name }}.dmg
-          path: OpenUtau-Lunai-${{ matrix.arch.name }}.dmg
+          name: OpenUtau-LEO-${{ matrix.arch.name }}.dmg
+          path: OpenUtau-LEO-${{ matrix.arch.name }}.dmg
         if: ${{ !inputs.release && matrix.arch.os == 'osx' }}
 
       # Appcast
       - name: Appcast Windows
         shell: cmd
         run: |
-          python appcast.py -v=${{ inputs.version }} -o=windows -r=${{ matrix.arch.name }} -f=OpenUtau-Lunai-${{ matrix.arch.name }}.zip
-          python appcast.py -v=${{ inputs.version }} -o=windows -r=${{ matrix.arch.name }}-installer -f=OpenUtau-Lunai-${{ matrix.arch.name }}.exe
+          python appcast.py -v=${{ inputs.version }} -o=windows -r=${{ matrix.arch.name }} -f=OpenUtau-LEO-${{ matrix.arch.name }}.zip
+          python appcast.py -v=${{ inputs.version }} -o=windows -r=${{ matrix.arch.name }}-installer -f=OpenUtau-LEO-${{ matrix.arch.name }}.exe
         if: ${{ inputs.release && matrix.arch.os == 'win' }}
 
       - name: Appcast MacOS
         run: |
-          python appcast.py -v=${{ inputs.version }} -o=macos -r=${{ matrix.arch.name }} -f=OpenUtau-Lunai-${{ matrix.arch.name }}.dmg
+          python appcast.py -v=${{ inputs.version }} -o=macos -r=${{ matrix.arch.name }} -f=OpenUtau-LEO-${{ matrix.arch.name }}.dmg
         if: ${{ inputs.release && matrix.arch.os == 'osx' }}
 
       - name: Appcast Linux
         run: |
-          python appcast.py -v=${{ inputs.version }} -o=linux -r=${{ matrix.arch.name }} -f=OpenUtau-Lunai-${{ matrix.arch.name }}.tar.gz
+          python appcast.py -v=${{ inputs.version }} -o=linux -r=${{ matrix.arch.name }} -f=OpenUtau-LEO-${{ matrix.arch.name }}.tar.gz
         if: ${{ inputs.release && matrix.arch.os == 'linux' }}
 
       # Release
@@ -259,12 +234,12 @@ jobs:
           draft: ${{ inputs.draft }}
           files: |
             appcast.${{ matrix.arch.name }}*.xml
-            OpenUtau-Lunai-${{ matrix.arch.name }}.*
+            OpenUtau-LEO-${{ matrix.arch.name }}.*
           body: |
             See [Getting Started](https://github.com/stakira/OpenUtau/wiki/Getting-Started) for how to use.
 
             If you encountered issues, see [FAQ](https://github.com/stakira/OpenUtau/wiki/FAQ)
 
             ## macOS says "This app is damaged"
-            Open a terminal and run `xattr -rc "/Applications/OpenUtau-Lunai.app"`. Try opening OpenUtau Lunai again.
+            Open a terminal and run `xattr -rc "/Applications/OpenUtau-LEO.app"`. Try opening OpenUtau-LEO again.
         if: ${{ inputs.release }}

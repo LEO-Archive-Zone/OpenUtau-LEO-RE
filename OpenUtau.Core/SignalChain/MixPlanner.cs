@@ -254,31 +254,14 @@ namespace OpenUtau.Core {
         }
 
         /// <summary>
-        /// Whether the part can serve a full, correct extraction (DAW gate) or an
-        /// authoritative piano-roll mix. When <paramref name="currentHashes"/> is
-        /// supplied, completeness is content-keyed: every current hash must be in
-        /// <see cref="completeParts"/> and the content cache. The playback session
-        /// must not override that — after an edit the session can still hold Ready
-        /// slots for stale hashes until the next <see cref="BeginSession"/>.
-        /// Without hashes, falls back to session slot readiness for transport hold.
+        /// Whether the part can serve a full, correct extraction (DAW gate). When the
+        /// active session covers the part, every session slot must be Ready. Otherwise
+        /// a completion mark must exist and cover every one of the part's current
+        /// <paramref name="currentHashes"/> (content hashes, so an edited part is
+        /// incomplete until re-rendered).
         /// </summary>
         public bool IsPartReady(UPart part, IEnumerable<ulong> currentHashes = null) {
             lock (lockObj) {
-                if (currentHashes != null) {
-                    var hashes = currentHashes as ICollection<ulong> ?? currentHashes.ToList();
-                    if (hashes.Count == 0) {
-                        return false;
-                    }
-                    if (!completeParts.TryGetValue(part, out var done)) {
-                        return false;
-                    }
-                    foreach (var h in hashes) {
-                        if (!done.Contains(h) || !TryGetCache(part, h, out _)) {
-                            return false;
-                        }
-                    }
-                    return true;
-                }
                 if (sessionParts != null) {
                     for (int p = 0; p < sessionParts.Count; ++p) {
                         var ps = sessionParts[p];
@@ -293,18 +276,22 @@ namespace OpenUtau.Core {
                         return true;
                     }
                 }
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Drops the completeness mark for a part so the next document-keyed
-        /// <see cref="IsPartReady"/> is false until a render pass calls
-        /// <see cref="MarkPartComplete"/>. Does not clear content-cache PCM.
-        /// </summary>
-        public void InvalidatePartCompleteness(UPart part) {
-            lock (lockObj) {
-                completeParts.Remove(part);
+                if (currentHashes == null) {
+                    return false;
+                }
+                var hashes = currentHashes as ICollection<ulong> ?? currentHashes.ToList();
+                if (hashes.Count == 0) {
+                    return false;
+                }
+                if (!completeParts.TryGetValue(part, out var done)) {
+                    return false;
+                }
+                foreach (var h in hashes) {
+                    if (!done.Contains(h)) {
+                        return false;
+                    }
+                }
+                return true;
             }
         }
 
@@ -361,7 +348,6 @@ namespace OpenUtau.Core {
         }
 
         private void RebuildPartSlots(UPart part, ulong phraseHash, Frozen<float> frozen) {
-            int trackNo = -1;
             for (int p = 0; p < sessionParts.Count; ++p) {
                 var ps = sessionParts[p];
                 if (!ReferenceEquals(ps.part, part)) {
@@ -372,15 +358,10 @@ namespace OpenUtau.Core {
                         var spec = ps.specs[i];
                         ps.samples[i] = new SampleSlot(spec.offsetMs, spec.estimatedLengthMs, spec.channels,
                             frozen, SlotState.Ready);
-                        trackNo = ps.trackNo;
                     }
                 }
             }
-            // Only republish the affected track — swapping every track's slot array
-            // under the playhead caused clicks/micro-pauses on unrelated tracks.
-            if (trackNo >= 0 && tracks.TryGetValue(trackNo, out var track)) {
-                PublishTrackSlots(track);
-            }
+            RebuildAll();
         }
 
         /// <summary>
@@ -390,20 +371,16 @@ namespace OpenUtau.Core {
         /// </summary>
         private void RebuildAll() {
             foreach (var track in trackOrder) {
-                PublishTrackSlots(track);
-            }
-        }
-
-        private void PublishTrackSlots(TrackState track) {
-            var list = new List<SampleSlot>();
-            for (int p = 0; p < sessionParts.Count; ++p) {
-                var ps = sessionParts[p];
-                if (ps.trackNo != track.TrackNo) {
-                    continue;
+                var list = new List<SampleSlot>();
+                for (int p = 0; p < sessionParts.Count; ++p) {
+                    var ps = sessionParts[p];
+                    if (ps.trackNo != track.TrackNo) {
+                        continue;
+                    }
+                    list.AddRange(ps.samples);
                 }
-                list.AddRange(ps.samples);
+                track.Source.SetSlots(list.ToArray());
             }
-            track.Source.SetSlots(list.ToArray());
         }
     }
 }

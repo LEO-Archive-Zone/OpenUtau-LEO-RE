@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
@@ -127,30 +127,6 @@ namespace OpenUtau.Core {
         public override string ToString() => "Phonemized";
     }
 
-    /// <summary>
-    /// Fired when <see cref="UVoicePart.renderPhrases"/> was replaced after an
-    /// async phrase-source build. Piano roll final-pitch / VPIT overlays must refresh.
-    /// </summary>
-    public class PhrasesUpdatedNotification : UNotification {
-        public override bool Silent => true;
-        public PhrasesUpdatedNotification(UVoicePart part) {
-            this.part = part;
-        }
-        public override string ToString() => "Phrases updated";
-    }
-
-    /// <summary>
-    /// One coalesced UI refresh after a deferred undo group (e.g. Ctrl+R pitch batch)
-    /// so subscribers are not flooded by per-command ExpCommand publishes.
-    /// </summary>
-    public class NotesNeedRefreshNotification : UNotification {
-        public override bool Silent => true;
-        public NotesNeedRefreshNotification(UPart? part = null) {
-            this.part = part;
-        }
-        public override string ToString() => "Notes need refresh";
-    }
-
     public class SelectExpressionNotification : UNotification {
         public string ExpKey;
         public bool UpdateShadow;
@@ -215,46 +191,6 @@ namespace OpenUtau.Core {
             AutoClearSeconds = autoClearSeconds;
         }
         public override string ToString() => $"Set progress {Progress} {Info}";
-    }
-
-    // Notification to update the phrase blocks in PartControl, optional RenderPhrase for exact update.
-    public class PhraseRenderStateNotification : UNotification {
-        public UVoicePart Part { get; }
-        public RenderPhrase? Phrase { get; }
-        public int StartTick { get; }
-        public int EndTick { get; }
-        public bool Rendered { get; }
-        public override bool Silent => true;
-
-        public PhraseRenderStateNotification(UVoicePart part, int startTick, int endTick, bool rendered) {
-            Part = part;
-            StartTick = startTick;
-            EndTick = endTick;
-            Rendered = rendered;
-        }
-
-        public PhraseRenderStateNotification(UVoicePart part, RenderPhrase phrase, bool rendered) {
-            Part = part;
-            Phrase = phrase;
-            StartTick = phrase.position;
-            EndTick = phrase.end;
-            Rendered = rendered;
-        }
-
-        public override string ToString() => Rendered
-            ? $"Phrase Status | {Part.DisplayName} {StartTick}-{EndTick} Rendered"
-            : $"Phrase Status | {Part.DisplayName} {StartTick}-{EndTick} Unrendered";
-    }
-
-    public class RebuildPhraseBlocksNotification : UNotification {
-        public UVoicePart Part { get; }
-        public override bool Silent => true;
-
-        public RebuildPhraseBlocksNotification(UVoicePart part) {
-            Part = part;
-        }
-
-        public override string ToString() => $"Rebuild phrase blocks | {Part.DisplayName}";
     }
 
     /// <summary>
@@ -325,13 +261,6 @@ namespace OpenUtau.Core {
         public override string ToString() => "Singers changed.";
     }
 
-    /// <summary>
-    /// Packages in the Dependencies folder were installed, removed or edited.
-    /// </summary>
-    public class PackagesChangedNotification : UNotification {
-        public override string ToString() => "Packages changed.";
-    }
-
     public class SingersRefreshedNotification : UNotification {
         public readonly USinger? singer;
         public SingersRefreshedNotification() { }
@@ -383,16 +312,10 @@ namespace OpenUtau.Core {
 
     public class PreRenderNotification : UNotification {
         public readonly int focusTick;
-        /// <summary>
-        /// When true, schedule pre-render even if the PreRender preference is off
-        /// (e.g. explicit DiffSinger acoustic retake).
-        /// </summary>
-        public readonly bool force;
 
-        public PreRenderNotification(UPart part = null, int focusTick = -1, bool force = false) {
+        public PreRenderNotification(UPart part = null, int focusTick = -1) {
             this.part = part;
             this.focusTick = focusTick;
-            this.force = force;
         }
 
         public override string ToString() => "Pre-render notification.";
@@ -427,6 +350,16 @@ namespace OpenUtau.Core {
             this.updates = updates;
         }
         public override string ToString() => "Real curves updated.";
+    }
+
+    public class RealCurveCoverageNotification : UNotification {
+        public readonly IReadOnlyList<(int start, int end)> ranges;
+        public override bool Silent => true;
+        public RealCurveCoverageNotification(UVoicePart part, IReadOnlyList<(int start, int end)> ranges) {
+            this.part = part;
+            this.ranges = ranges;
+        }
+        public override string ToString() => "Real curve coverage.";
     }
 
     public class GotoOtoNotification : UNotification {

@@ -79,7 +79,7 @@ namespace OpenUtau.Core.G2p {
                                 phonemes[^1] = "ty";
                                 break;
                             case "s":
-                                phonemes[^1] = "sh";
+                                phonemes[^1] = "sy";
                                 break;
                             default:
                                 phonemes.Add("h");
@@ -132,6 +132,7 @@ namespace OpenUtau.Core.G2p {
             }
             
             // end coda
+            
             if ((phonemes.Count >= 2) && IsVowel(phonemes[^2]) && IsGlide(phonemes[^1])) phonemes[^1] = phonemes[^1].ToUpperInvariant();
             
             string[] filteredPhonemes = phonemes.Where(x => validPhonemes.Contains(x)).ToArray();

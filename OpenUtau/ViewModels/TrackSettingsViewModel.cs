@@ -8,6 +8,7 @@ using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -33,12 +34,11 @@ namespace OpenUtau.App.ViewModels {
         public ObservableCollectionExtended<IWavtool> Wavtools => wavtools;
         [Reactive] public partial IWavtool? Wavtool { get; set; }
         [Reactive] public partial bool NeedsWavtool { get; set; }
-        [Reactive] public partial bool HasRenderer { get; set; }
-        /// <summary>The graphs the track can use: its renderer's default, or any graph made for its renderer.</summary>
+        /// <summary>Upstream 0.1.576 expression graphs: the renderer's default, or any graph made for it.</summary>
         public ObservableCollectionExtended<GraphChoice> Graphs => graphs;
         [Reactive] public partial GraphChoice? Graph { get; set; }
 
-        public sealed class GraphChoice {
+        public sealed partial class GraphChoice {
             /// <summary>The graph's id; null for the renderer's default.</summary>
             public readonly string? Id;
             readonly string label;
@@ -53,7 +53,7 @@ namespace OpenUtau.App.ViewModels {
             new ObservableCollectionExtended<IResampler>();
         readonly ObservableCollectionExtended<IWavtool> wavtools =
             new ObservableCollectionExtended<IWavtool>();
-        readonly ObservableCollectionExtended<GraphChoice> graphs =
+        ObservableCollectionExtended<GraphChoice> graphs =
             new ObservableCollectionExtended<GraphChoice>();
 
         public TrackSettingsViewModel(UTrack track) {
@@ -87,31 +87,15 @@ namespace OpenUtau.App.ViewModels {
             }
             Wavtool = ToolsManager.Inst.GetWavtool(wavtoolName);
 
-            string renderer = Track.RendererSettings.renderer;
-            if (!string.IsNullOrEmpty(renderer)) {
-                HasRenderer = true;
-                var project = DocManager.Inst.Project;
-                var library = project.expressionGraphs ?? new List<Core.ExpressionGraph.UExpressionGraph>();
-                // The Worldline-R variants share Worldline-R's graphs.
-                string slot = Renderers.GetExpressionGraphSlot(renderer);
-                bool InSlot(Core.ExpressionGraph.UExpressionGraph g) =>
-                    g.renderer != null && Renderers.GetExpressionGraphSlot(g.renderer) == slot;
-                string? defaultId = null;
-                project.defaultExpressionGraphs?.TryGetValue(slot, out defaultId);
-                var defaultGraph = library.FirstOrDefault(g => g.id == defaultId && InSlot(g));
-                string defaultName = defaultGraph != null
-                    ? defaultGraph.name ?? defaultGraph.id
-                    : ThemeManager.GetString("tracks.expressiongraph.none");
-                graphs.Add(new GraphChoice(null, $"{ThemeManager.GetString("tracks.expressiongraph.default")} ({defaultName})"));
-                graphs.AddRange(library.Where(InSlot).Select(g => new GraphChoice(g.id, g.name ?? g.id)));
-                Graph = graphs.FirstOrDefault(c => c.Id != null && c.Id == Track.ExpressionGraph) ?? graphs[0];
-            }
-
             this.WhenAnyValue(x => x.SelectedRenderer)
-                .Subscribe(option => UpdateClassicToolsVisibility(option?.Id));
+                .Subscribe(option => {
+                    UpdateClassicToolsVisibility(option?.Id);
+                    LoadGraphs(option?.Id ?? currentRenderer);
+                });
             UpdateClassicToolsVisibility(SelectedRenderer?.Id);
 
             this.WhenAnyValue(x => x.Resampler)
+                .OfType<IResampler>()
                 .Subscribe(resampler => {
                     resampler?.CheckPermissions();
                     var wavtool = Wavtool;
@@ -124,6 +108,7 @@ namespace OpenUtau.App.ViewModels {
                     }
                 });
             this.WhenAnyValue(x => x.Wavtool)
+                .OfType<IWavtool>()
                 .Subscribe(wavtool => {
                     wavtool?.CheckPermissions();
                 });
@@ -133,10 +118,28 @@ namespace OpenUtau.App.ViewModels {
             return id switch {
                 Renderers.CLASSIC => "Classic",
                 Renderers.WORLDLINE_R => "WORLDLINE-R",
-                Renderers.WORLDLINE_R11 => "WORLDLINE-R1.1",
-                Renderers.WORLDLINE_R2 => "WORLDLINE-R2",
                 _ => id,
             };
+        }
+
+        void LoadGraphs(string renderer) {
+            var previous = Graph?.Id ?? Track.ExpressionGraph;
+            graphs.Clear();
+            var project = DocManager.Inst.Project;
+            var library = project.expressionGraphs ?? new List<Core.ExpressionGraph.UExpressionGraph>();
+            // The Worldline-R variants share Worldline-R's graphs.
+            string slot = Renderers.GetExpressionGraphSlot(renderer);
+            bool InSlot(Core.ExpressionGraph.UExpressionGraph g) =>
+                g.renderer != null && Renderers.GetExpressionGraphSlot(g.renderer) == slot;
+            string? defaultId = null;
+            project.defaultExpressionGraphs?.TryGetValue(slot, out defaultId);
+            var defaultGraph = library.FirstOrDefault(g => g.id == defaultId && InSlot(g));
+            string defaultName = defaultGraph != null
+                ? defaultGraph.name ?? defaultGraph.id
+                : ThemeManager.GetString("tracks.expressiongraph.none");
+            graphs.Add(new GraphChoice(null, $"{ThemeManager.GetString("tracks.expressiongraph.default")} ({defaultName})"));
+            graphs.AddRange(library.Where(InSlot).Select(g => new GraphChoice(g.id, g.name ?? g.id)));
+            Graph = graphs.FirstOrDefault(c => c.Id != null && c.Id == previous) ?? graphs[0];
         }
 
         void UpdateClassicToolsVisibility(string? rendererId) {

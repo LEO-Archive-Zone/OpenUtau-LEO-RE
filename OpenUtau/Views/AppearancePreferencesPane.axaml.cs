@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -10,6 +9,7 @@ using OpenUtau.App.Controls;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Views {
     public partial class AppearancePreferencesPane : UserControl {
@@ -18,7 +18,6 @@ namespace OpenUtau.App.Views {
 
         public AppearancePreferencesPane() {
             InitializeComponent();
-            WireUiScaleSlider(UiScaleSlider);
             AttachedToVisualTree += (_, _) => {
                 ClosePanelButton.IsVisible = IsHostedInPianoRollDock();
                 ScheduleApplyScrollStyle();
@@ -28,27 +27,6 @@ namespace OpenUtau.App.Views {
             };
             MessageBus.Current.Listen<ScrollbarsStyleChangedEvent>()
                 .Subscribe(_ => ScheduleApplyScrollStyle());
-        }
-
-        void WireUiScaleSlider(Slider? slider) {
-            if (slider == null) {
-                return;
-            }
-            slider.AddHandler(InputElement.PointerPressedEvent, (_, _) => {
-                if (DataContext is PreferencesViewModel vm) {
-                    vm.BeginUiScaleGesture();
-                }
-            }, RoutingStrategies.Tunnel);
-            slider.AddHandler(InputElement.PointerReleasedEvent, (_, _) => {
-                if (DataContext is PreferencesViewModel vm) {
-                    vm.EndUiScaleGesture();
-                }
-            }, RoutingStrategies.Tunnel);
-            slider.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => {
-                if (DataContext is PreferencesViewModel vm) {
-                    vm.EndUiScaleGesture();
-                }
-            }, RoutingStrategies.Tunnel);
         }
 
         void ScheduleApplyScrollStyle() {
@@ -89,20 +67,6 @@ namespace OpenUtau.App.Views {
             if (pianoRoll?.ViewModel != null) {
                 pianoRoll.ViewModel.ShowAppearancePanel = false;
             }
-        }
-
-        async void SelectUiFont(object? sender, RoutedEventArgs e) {
-            var path = await FilePicker.OpenFile(
-                TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException(),
-                "prefs.appearance.customfont.select",
-                FilePicker.FontFiles);
-            if (!string.IsNullOrEmpty(path) && UiFontManager.IsSupportedFontPath(path)) {
-                ViewModel.SetUiFontPath(path);
-            }
-        }
-
-        void ResetUiFont(object? sender, RoutedEventArgs e) {
-            ViewModel.ResetUiFont();
         }
     }
 }

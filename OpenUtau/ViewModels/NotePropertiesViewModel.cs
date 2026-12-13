@@ -9,15 +9,14 @@ using Avalonia.Media;
 using OpenUtau.App;
 using OpenUtau.App.Controls;
 using OpenUtau.Core;
-using OpenUtau.Core.DiffSinger;
 using OpenUtau.Core.Format;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
 using ReactiveUI.SourceGenerators;
 using SharpCompress;
 using OpenUtau.Api;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.ViewModels {
     public partial class NotePropertiesViewModel : ViewModelBase, ICmdSubscriber {
@@ -49,14 +48,13 @@ namespace OpenUtau.App.ViewModels {
                 string? targetId = PhonemizerOverride;
                 bool isDefault = string.IsNullOrEmpty(targetId);
                 if (isDefault) {
-                    if (!TryGetPartTrack(out var track)) {
-                        return "Default";
-                    }
-                    string trackId = track.Phonemizer.Id ?? string.Empty;
+                    if (Part == null || Part.trackNo < 0 || Part.trackNo >= DocManager.Inst.Project.tracks.Count) return "Default";
+                    var track = DocManager.Inst.Project.tracks[Part.trackNo];
+                    string trackId = track.Phonemizer.GetType().FullName ?? string.Empty;
                     return $"Default ({GetPhonemizerDisplayName(trackId)})";
                 }
                 var factory = OpenUtau.Api.PhonemizerFactory.GetAll().FirstOrDefault(f =>
-                    f.name == targetId || f.Id == targetId || f.type.Name == targetId);
+                    f.name == targetId || f.type.FullName == targetId || f.type.Name == targetId);
                 if (factory != null) {
                     string displayName = !string.IsNullOrEmpty(factory.tag) ? factory.tag : factory.language;
                     return !string.IsNullOrEmpty(displayName) ? displayName : factory.ToString();
@@ -97,51 +95,43 @@ namespace OpenUtau.App.ViewModels {
             PortamentoPresets = new ObservableCollection<NotePresets.PortamentoPreset>(NotePresets.Default.PortamentoPresets);
             VibratoPresets = new ObservableCollection<NotePresets.VibratoPreset>(NotePresets.Default.VibratoPresets);
 
-            this.WhenAnyValue(vm => vm.ApplyPortamentoPreset)
-                .WhereNotNull()
-                .Subscribe(portamentoPreset => {
-                    if (portamentoPreset != null) {
-                        PortamentoLength = portamentoPreset.PortamentoLength;
-                        PortamentoStart = portamentoPreset.PortamentoStart;
-
-                        DocManager.Inst.StartUndoGroup("command.pitch.editpoint");
-                        PanelControlPressed = true;
-                        SetNoteParams("PortamentoLength", portamentoPreset.PortamentoLength);
-                        SetNoteParams("PortamentoStart", portamentoPreset.PortamentoStart);
-                        SetNoteParams("PortamentoPoints", portamentoPreset.PitchPoints);
-                        PanelControlPressed = false;
-                        DocManager.Inst.EndUndoGroup();
-                    }
-                });
-            this.WhenAnyValue(vm => vm.ApplyVibratoPreset)
-                .WhereNotNull()
-                .Subscribe(vibratoPreset => {
-                    if (vibratoPreset != null) {
-                        DocManager.Inst.StartUndoGroup("command.vibrato.edit");
-                        PanelControlPressed = true;
-                        SetNoteParams("VibratoLength", Math.Max(0, Math.Min(100, vibratoPreset.VibratoLength)));
-                        SetNoteParams("VibratoPeriod", Math.Max(5, Math.Min(500, vibratoPreset.VibratoPeriod)));
-                        SetNoteParams("VibratoDepth", Math.Max(5, Math.Min(200, vibratoPreset.VibratoDepth)));
-                        SetNoteParams("VibratoIn", Math.Max(0, Math.Min(100, vibratoPreset.VibratoIn)));
-                        SetNoteParams("VibratoOut", Math.Max(0, Math.Min(100, vibratoPreset.VibratoOut)));
-                        SetNoteParams("VibratoShift", Math.Max(0, Math.Min(100, vibratoPreset.VibratoShift)));
-                        SetNoteParams("VibratoDrift", Math.Max(-100, Math.Min(100, vibratoPreset.VibratoDrift)));
-                        SetNoteParams("VibratoVolLink", Math.Max(0, Math.Min(100, vibratoPreset.VibratoVolLink)));
-                        PanelControlPressed = false;
-                        DocManager.Inst.EndUndoGroup();
-                    }
-                });
-            this.WhenAnyValue(vm => vm.PitchCurveShape)
-                .WhereNotNull()
-                .Subscribe(shape => {
-                    if (shape >= 0) {
-                        DocManager.Inst.StartUndoGroup("command.pitch.editpoint");
-                        PanelControlPressed = true;
-                        SetNoteParams("PitchCurveShape", shape);
-                        PanelControlPressed = false;
-                        DocManager.Inst.EndUndoGroup();
-                    }
-                });
+            SubscribeExtensions.Subscribe(this.WhenAnyValue(vm => vm.ApplyPortamentoPreset)
+                    .OfType<NotePresets.PortamentoPreset>(), portamentoPreset => {
+                        if (portamentoPreset != null) {
+                            DocManager.Inst.StartUndoGroup("command.pitch.editpoint");
+                            PanelControlPressed = true;
+                            SetNoteParams("PortamentoPreset", portamentoPreset);
+                            PanelControlPressed = false;
+                            DocManager.Inst.EndUndoGroup();
+                        }
+                    });
+            SubscribeExtensions.Subscribe(this.WhenAnyValue(vm => vm.ApplyVibratoPreset)
+                    .OfType<NotePresets.VibratoPreset>(), vibratoPreset => {
+                        if (vibratoPreset != null) {
+                            DocManager.Inst.StartUndoGroup("command.vibrato.edit");
+                            PanelControlPressed = true;
+                            SetNoteParams("VibratoLength", Math.Max(0, Math.Min(100, vibratoPreset.VibratoLength)));
+                            SetNoteParams("VibratoPeriod", Math.Max(5, Math.Min(500, vibratoPreset.VibratoPeriod)));
+                            SetNoteParams("VibratoDepth", Math.Max(5, Math.Min(200, vibratoPreset.VibratoDepth)));
+                            SetNoteParams("VibratoIn", Math.Max(0, Math.Min(100, vibratoPreset.VibratoIn)));
+                            SetNoteParams("VibratoOut", Math.Max(0, Math.Min(100, vibratoPreset.VibratoOut)));
+                            SetNoteParams("VibratoShift", Math.Max(0, Math.Min(100, vibratoPreset.VibratoShift)));
+                            SetNoteParams("VibratoDrift", Math.Max(-100, Math.Min(100, vibratoPreset.VibratoDrift)));
+                            SetNoteParams("VibratoVolLink", Math.Max(0, Math.Min(100, vibratoPreset.VibratoVolLink)));
+                            PanelControlPressed = false;
+                            DocManager.Inst.EndUndoGroup();
+                        }
+                    });
+            SubscribeExtensions.Subscribe(this.WhenAnyValue(vm => vm.PitchCurveShape)
+                    .WhereNotNull(), shape => {
+                        if (shape >= 0) {
+                            DocManager.Inst.StartUndoGroup("command.pitch.editpoint");
+                            PanelControlPressed = true;
+                            SetNoteParams("PitchCurveShape", shape);
+                            PanelControlPressed = false;
+                            DocManager.Inst.EndUndoGroup();
+                        }
+                    });
             SelectPhonemizerCommand = ReactiveCommand.Create<string?>(name => {
                 DocManager.Inst.StartUndoGroup("command.property.edit");
                 PanelControlPressed = true;
@@ -150,21 +140,20 @@ namespace OpenUtau.App.ViewModels {
                 DocManager.Inst.EndUndoGroup();
             });
 
-            MessageBus.Current.Listen<NotesSelectionEvent>()
-                .Subscribe(e => {
-                    if (PanelControlPressed) {
-                        PanelControlPressed = false;
-                        DocManager.Inst.EndUndoGroup();
-                    }
-                    NoteLoading = true;
+            SubscribeExtensions.Subscribe(MessageBus.Current.Listen<NotesSelectionEvent>(), e => {
+                if (PanelControlPressed) {
+                    PanelControlPressed = false;
+                    DocManager.Inst.EndUndoGroup();
+                }
+                NoteLoading = true;
 
-                    selectedNotes.Clear();
-                    selectedNotes.UnionWith(e.selectedNotes);
-                    selectedNotes.UnionWith(e.tempSelectedNotes);
-                    OnSelectNotes();
+                selectedNotes.Clear();
+                selectedNotes.UnionWith(e.selectedNotes);
+                selectedNotes.UnionWith(e.tempSelectedNotes);
+                OnSelectNotes();
 
-                    NoteLoading = false;
-                });
+                NoteLoading = false;
+            });
 
             DocManager.Inst.AddSubscriber(this);
         }
@@ -179,7 +168,7 @@ namespace OpenUtau.App.ViewModels {
             if (selectedNotes.Count > 0) {
                 IsNoteSelected = true;
                 var note = selectedNotes.First();
-                IsPhonemizerEnabled = !note.lyric.StartsWith("+"); 
+                IsPhonemizerEnabled = !note.lyric.StartsWith("+");
                 if (!IsPhonemizerEnabled) {
                     PhonemizerOverride = ThemeManager.GetString("noteproperty.parent.phonemizer");
                 } else {
@@ -233,22 +222,17 @@ namespace OpenUtau.App.ViewModels {
 
         public void LoadPart(UPart? part) {
             Expressions.Clear();
-            if (part != null && part is UVoicePart voicePart
-                && voicePart.trackNo >= 0
-                && voicePart.trackNo < DocManager.Inst.Project.tracks.Count) {
-                this.Part = voicePart;
-                var track = DocManager.Inst.Project.tracks[voicePart.trackNo];
+            if (part != null && part is UVoicePart) {
+                if (part.trackNo < 0) return;
+                this.Part = part as UVoicePart;
+                var track = DocManager.Inst.Project.tracks[part.trackNo];
                 foreach (var descriptor in track.GetSupportedExps(DocManager.Inst.Project)) {
                     if (descriptor.type is UExpressionType.Numerical or UExpressionType.Options) {
-                        var viewModel = new NotePropertyExpViewModel(
-                            descriptor,
-                            this,
-                            ExpressionDefaultResolver.GetEffectiveDefault(DocManager.Inst.Project, track, descriptor.abbr));
+                        var viewModel = new NotePropertyExpViewModel(descriptor, this);
                         if (descriptor.abbr == Ustx.CLR) {
                             if (track.VoiceColorExp != null && track.VoiceColorExp.options.Length > 0) {
                                 viewModel.Options.Clear();
                                 Array.ForEach(track.VoiceColorExp.options, opt => viewModel.Options.Add(opt));
-                                viewModel.RebuildOptionItems();
                             }
                         }
                         Expressions.Add(viewModel);
@@ -261,23 +245,10 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        bool TryGetPartTrack(out UTrack track) {
-            track = null!;
-            if (Part == null) {
-                return false;
-            }
-            var tracks = DocManager.Inst.Project.tracks;
-            if (Part.trackNo < 0 || Part.trackNo >= tracks.Count) {
-                return false;
-            }
-            track = tracks[Part.trackNo];
-            return true;
-        }
-
         private string GetPhonemizerDisplayName(string? targetId) {
             if (string.IsNullOrEmpty(targetId)) return "Default";
             var factory = OpenUtau.Api.PhonemizerFactory.GetAll().FirstOrDefault(f =>
-                f.name == targetId || f.Id == targetId || f.type.Name == targetId);
+                f.name == targetId || f.type.FullName == targetId || f.type.Name == targetId);
 
             if (factory == null) return targetId;
             string displayName = !string.IsNullOrEmpty(factory.tag) ? factory.tag : factory.language;
@@ -287,25 +258,18 @@ namespace OpenUtau.App.ViewModels {
         public void RefreshPhonemizers() {
             var items = new List<MenuItemViewModel>();
             USinger? singer = null;
-            if (TryGetPartTrack(out var trackForSinger)) {
-                singer = trackForSinger.Singer;
+            if (Part != null) {
+                var track = DocManager.Inst.Project.tracks[Part.trackNo];
+                singer = track.Singer;
             }
-            var allForEngine = PhonemizerFactory.EnumerateForSinger(singer).ToArray();
-            DiffSingerUtils.PartitionPhonemizersByDictionary(
-                singer, allForEngine, out var available, out var unsupported);
+            var available = PhonemizerFactory.EnumerateForSinger(singer).ToArray();
             var availableTypes = available.Select(factory => factory.type).ToHashSet();
             bool flatMenu = PhonemizerFactory.UsesFlatPhonemizerMenu(singer);
-            var listed = new HashSet<Type>();
-
-            void AddSeparatorIfNeeded() {
-                if (items.Count > 0) {
-                    items.Add(new PhonemizerMenuSeparatorViewModel());
-                }
-            }
 
             string defaultHeader = "Default";
-            if (TryGetPartTrack(out var trackForHeader)) {
-                string trackId = trackForHeader.Phonemizer.Id ?? "";
+            if (Part != null) {
+                var track = DocManager.Inst.Project.tracks[Part.trackNo];
+                string trackId = track.Phonemizer.GetType().FullName ?? "";
                 defaultHeader = $"Default ({GetPhonemizerDisplayName(trackId)})";
             }
             items.Add(new MenuItemViewModel() {
@@ -314,78 +278,57 @@ namespace OpenUtau.App.ViewModels {
                 CommandParameter = null
             });
 
+            items.Add(new MenuItemViewModel() { Header = "-", Height = 1 });
             var recentItems = Preferences.Default.RecentPhonemizers
                 .Select(name => PhonemizerFactory.Get(name))
                 .OfType<PhonemizerFactory>()
-                .Where(factory => availableTypes.Contains(factory.type) && !listed.Contains(factory.type))
-                .Select(factory => {
-                    listed.Add(factory.type);
-                    return new MenuItemViewModel() {
-                        Header = factory.ToString(),
-                        Command = SelectPhonemizerCommand,
-                        CommandParameter = factory.name,
-                    };
+                .Where(factory => availableTypes.Contains(factory.type))
+                .OrderBy(factory => factory.tag)
+                .Select(factory => new MenuItemViewModel() {
+                    Header = factory.ToString(),
+                    Command = SelectPhonemizerCommand,
+                    CommandParameter = factory.name,
                 })
                 .ToArray();
-            if (recentItems.Length > 0) {
-                AddSeparatorIfNeeded();
-                items.AddRange(recentItems);
-            }
+            items.AddRange(recentItems);
 
             if (flatMenu) {
+                var listed = items
+                    .Select(item => item.CommandParameter)
+                    .OfType<string>()
+                    .Select(name => PhonemizerFactory.Get(name))
+                    .OfType<PhonemizerFactory>()
+                    .Select(factory => factory.type)
+                    .ToHashSet();
                 var remaining = available
                     .Where(factory => !listed.Contains(factory.type))
                     .OrderBy(factory => factory.tag)
                     .ThenBy(factory => factory.name)
-                    .Select(factory => {
-                        listed.Add(factory.type);
-                        return new MenuItemViewModel() {
-                            Header = factory.ToString(),
-                            Command = SelectPhonemizerCommand,
-                            CommandParameter = factory.name,
-                        };
+                    .Select(factory => new MenuItemViewModel() {
+                        Header = factory.ToString(),
+                        Command = SelectPhonemizerCommand,
+                        CommandParameter = factory.name,
                     })
                     .ToArray();
-                if (remaining.Length > 0) {
-                    AddSeparatorIfNeeded();
-                    items.AddRange(remaining);
+                if (remaining.Length > 0 && items.Count > 0) {
+                    items.Add(new MenuItemViewModel() { Header = "-", Height = 1 });
                 }
+                items.AddRange(remaining);
             } else {
-                var rest = available.Where(factory => !listed.Contains(factory.type)).ToArray();
-                if (rest.Length > 0) {
-                    AddSeparatorIfNeeded();
-                    items.AddRange(rest.GroupBy(factory => factory.language)
-                        .OrderBy(group => group.Key)
-                        .Select(group => new MenuItemViewModel() {
-                            Header = GetPhonemizerGroupHeader(group.Key),
-                            Items = group.OrderBy(factory => factory.tag).ThenBy(factory => factory.name)
-                                .Select(factory => new MenuItemViewModel() {
-                                    Header = factory.ToString(),
-                                    Command = SelectPhonemizerCommand,
-                                    CommandParameter = factory.name,
-                                }).ToArray(),
-                        }));
-                    foreach (var factory in rest) {
-                        listed.Add(factory.type);
-                    }
+                if (items.Count > 0) {
+                    items.Add(new MenuItemViewModel() { Header = "-", Height = 1 });
                 }
-            }
-
-            var unsupportedRemaining = unsupported
-                .Where(factory => !listed.Contains(factory.type))
-                .ToArray();
-            if (unsupportedRemaining.Length > 0) {
-                AddSeparatorIfNeeded();
-                items.Add(new MenuItemViewModel {
-                    Header = ThemeManager.GetString("tracks.phonemizer.unsupported"),
-                    IsEnabled = false,
-                    Height = 28,
-                });
-                items.AddRange(unsupportedRemaining.Select(factory => new MenuItemViewModel() {
-                    Header = factory.ToString(),
-                    Command = SelectPhonemizerCommand,
-                    CommandParameter = factory.name,
-                }));
+                items.AddRange(available.GroupBy(factory => factory.language)
+                    .OrderBy(group => group.Key)
+                    .Select(group => new MenuItemViewModel() {
+                        Header = GetPhonemizerGroupHeader(group.Key),
+                        Items = group.OrderBy(factory => factory.tag).ThenBy(factory => factory.name)
+                            .Select(factory => new MenuItemViewModel() {
+                                Header = factory.ToString(),
+                                Command = SelectPhonemizerCommand,
+                                CommandParameter = factory.name,
+                            }).ToArray(),
+                    }));
             }
 
             PhonemizerMenuItems = items;
@@ -525,7 +468,7 @@ namespace OpenUtau.App.ViewModels {
             } else if (cmd is NotePresetChangedNotification) {
                 PortamentoPresets = new ObservableCollection<NotePresets.PortamentoPreset>(NotePresets.Default.PortamentoPresets);
                 VibratoPresets = new ObservableCollection<NotePresets.VibratoPreset>(NotePresets.Default.VibratoPresets);
-            }             
+            }
         }
         #endregion
 
@@ -639,13 +582,12 @@ namespace OpenUtau.App.ViewModels {
                             }
                         }
                     }
-                } else if (tag == "PortamentoPoints") {
-                    foreach (var note in selectedNotes) {
-                        if (obj is List<PitchPoint> list) {
-                            if (list.Count < 2) {
-                                return;
-                            }
-                            DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note, new UPitch() { data = list }));
+                } else if (tag == "PortamentoPreset") {
+                    if (obj is NotePresets.PortamentoPreset preset) {
+                        PortamentoStart = preset.PortamentoStart;
+                        PortamentoLength = preset.PortamentoLength;
+                        foreach (var note in selectedNotes) {
+                            DocManager.Inst.ExecuteCmd(new SetPitchPointsCommand(Part, note, CreatePitchFromPreset(preset)));
                         }
                     }
                 } else if (tag == "PitchCurveShape") {
@@ -774,31 +716,41 @@ namespace OpenUtau.App.ViewModels {
             }
         }
         public void SetNumericalExpressionsChanges(string abbr, float? value) {
-            if (AllowNoteEdit && TryGetPartTrack(out var track) && selectedNotes.Count > 0) {
-                var project = DocManager.Inst.Project;
-                if (track.TryGetExpDescriptor(project, abbr, out UExpressionDescriptor descriptor) &&
-                    ExpressionDefaultResolver.ApproximatelyEqual(
-                        ExpressionDefaultResolver.GetEffectiveDefault(project, track, abbr), value ?? float.NaN)) {
+            if (AllowNoteEdit && Part != null && selectedNotes.Count > 0) {
+                var track = DocManager.Inst.Project.tracks[Part.trackNo];
+                if (track.TryGetExpDescriptor(DocManager.Inst.Project, abbr, out UExpressionDescriptor descriptor) && descriptor.CustomDefaultValue == value) {
                     value = null;
                 }
-                DocManager.Inst.ExecuteCmd(new SetNotesSameExpressionCommand(DocManager.Inst.Project, track, Part!, selectedNotes, abbr, value));
+                DocManager.Inst.ExecuteCmd(new SetNotesSameExpressionCommand(DocManager.Inst.Project, track, Part, selectedNotes, abbr, value));
             }
         }
         public void SetOptionalExpressionsChanges(string abbr, int? value) {
-            if (!NoteLoading && TryGetPartTrack(out var track) && selectedNotes.Count > 0) {
-                var project = DocManager.Inst.Project;
-                if (track.TryGetExpDescriptor(project, abbr, out _) &&
-                    ExpressionDefaultResolver.ApproximatelyEqual(
-                        ExpressionDefaultResolver.GetEffectiveDefault(project, track, abbr), value ?? float.NaN)) {
+            if (!NoteLoading && Part != null && selectedNotes.Count > 0) {
+                var track = DocManager.Inst.Project.tracks[Part.trackNo];
+                if (track.TryGetExpDescriptor(DocManager.Inst.Project, abbr, out UExpressionDescriptor descriptor) && descriptor.defaultValue == value) {
                     value = null;
                 }
                 DocManager.Inst.StartUndoGroup("command.exp.edit");
-                DocManager.Inst.ExecuteCmd(new SetNotesSameExpressionCommand(DocManager.Inst.Project, track, Part!, selectedNotes, abbr, value));
+                DocManager.Inst.ExecuteCmd(new SetNotesSameExpressionCommand(DocManager.Inst.Project, track, Part, selectedNotes, abbr, value));
                 DocManager.Inst.EndUndoGroup();
             }
         }
 
         // presets
+        public static UPitch CreatePitchFromPreset(NotePresets.PortamentoPreset preset) {
+            var pitch = new UPitch();
+            if (preset.PitchPoints.Count >= 2) {
+                foreach (var point in preset.PitchPoints) {
+                    pitch.AddPoint(point.Clone());
+                }
+            } else {
+                var shape = NotePresets.Default.DefaultPitchShape;
+                pitch.AddPoint(new PitchPoint(preset.PortamentoStart, 0, shape));
+                pitch.AddPoint(new PitchPoint(preset.PortamentoStart + preset.PortamentoLength, 0, shape));
+            }
+            return pitch;
+        }
+
         public void SavePortamentoPreset(string name) {
             if (string.IsNullOrEmpty(name)) {
                 return;
@@ -806,7 +758,7 @@ namespace OpenUtau.App.ViewModels {
             var note = selectedNotes.FirstOrDefault();
             if (note != null) {
                 if (note.pitch.data.Count > 2) {
-                    NotePresets.Default.PortamentoPresets.Add(new NotePresets.PortamentoPreset(name, note.pitch.data));
+                    NotePresets.Default.PortamentoPresets.Add(new NotePresets.PortamentoPreset(name, note.pitch.data.Select(p => p.Clone()).ToList()));
                 } else {
                     NotePresets.Default.PortamentoPresets.Add(new NotePresets.PortamentoPreset(name, (int)PortamentoLength, (int)PortamentoStart));
                 }
@@ -849,7 +801,6 @@ namespace OpenUtau.App.ViewModels {
         public float Min { get; set; }
         public float Max { get; set; }
         public ObservableCollection<string> Options { get; set; } = new ObservableCollection<string>();
-        public ObservableCollection<NotePropertyOptionItem> OptionItems { get; set; } = new();
         public string abbr;
         public float defaultValue;
 
@@ -859,13 +810,12 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool DropDownOpen { get; set; }
         [Reactive] public partial bool HasValue { get; set; } = false;
         [Reactive] public partial FontWeight NameFontWeight { get; set; }
-        [Reactive] public partial string? SelectedOptionTip { get; set; }
 
         private NotePropertiesViewModel parentViewmodel;
 
-        public NotePropertyExpViewModel(UExpressionDescriptor descriptor, NotePropertiesViewModel parent, float? effectiveDefault = null) {
+        public NotePropertyExpViewModel(UExpressionDescriptor descriptor, NotePropertiesViewModel parent) {
             Name = descriptor.name;
-            defaultValue = effectiveDefault ?? descriptor.CustomDefaultValue;
+            defaultValue = descriptor.CustomDefaultValue;
             abbr = descriptor.abbr;
             if (descriptor.type == UExpressionType.Numerical) {
                 IsNumerical = true;
@@ -881,51 +831,22 @@ namespace OpenUtau.App.ViewModels {
             }
 
             parentViewmodel = parent;
-            RebuildOptionItems();
 
             if (IsOptions) {
-                this.WhenAnyValue(vm => vm.SelectedOption)
-                    .Subscribe(value => {
-                        SelectedOptionTip = GetSelectedTip(value);
-                        if (value >= 0 && DropDownOpen) {
-                            parentViewmodel.SetOptionalExpressionsChanges(abbr, value);
-                        }
-                    });
-                SelectedOptionTip = GetSelectedTip(SelectedOption);
-            }
-
-            this.WhenAnyValue(vm => vm.HasValue)
-                .Subscribe(value => {
-                    if (value) {
-                        NameFontWeight = FontWeight.Bold;
-                    } else {
-                        NameFontWeight = FontWeight.Normal;
+                SubscribeExtensions.Subscribe(this.WhenAnyValue(vm => vm.SelectedOption), value => {
+                    if (value >= 0 && DropDownOpen) {
+                        parentViewmodel.SetOptionalExpressionsChanges(abbr, value);
                     }
                 });
-        }
+            }
 
-        public void RebuildOptionItems() {
-            OptionItems.Clear();
-            USinger? singer = null;
-            if (abbr == Ustx.CLR && parentViewmodel?.Part != null) {
-                var tracks = DocManager.Inst.Project.tracks;
-                int trackNo = parentViewmodel.Part.trackNo;
-                if (trackNo >= 0 && trackNo < tracks.Count) {
-                    singer = tracks[trackNo].Singer;
+            SubscribeExtensions.Subscribe(this.WhenAnyValue(vm => vm.HasValue), value => {
+                if (value) {
+                    NameFontWeight = FontWeight.Bold;
+                } else {
+                    NameFontWeight = FontWeight.Normal;
                 }
-            }
-            foreach (var opt in Options) {
-                OptionItems.Add(new NotePropertyOptionItem(
-                    opt,
-                    abbr == Ustx.CLR ? VoiceColorDescription.ForColor(singer, opt) : null));
-            }
-        }
-
-        string? GetSelectedTip(int index) {
-            if (index < 0 || index >= OptionItems.Count) {
-                return null;
-            }
-            return OptionItems[index].Tip;
+            });
         }
 
         public void SetNumericalExpressions(object? obj) {
@@ -943,16 +864,5 @@ namespace OpenUtau.App.ViewModels {
         public override string ToString() {
             return Name;
         }
-    }
-
-    public class NotePropertyOptionItem {
-        public string Name { get; }
-        public string? Tip { get; }
-        public bool HasTip => !string.IsNullOrWhiteSpace(Tip);
-        public NotePropertyOptionItem(string name, string? tip) {
-            Name = name;
-            Tip = tip;
-        }
-        public override string ToString() => Name;
     }
 }

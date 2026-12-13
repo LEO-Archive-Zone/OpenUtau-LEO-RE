@@ -1,35 +1,44 @@
 ﻿using System;
-using System.Reactive.Disposables;
-using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
-using Avalonia.Threading;
-using OpenUtau.App;
 using OpenUtau.Classic;
 using OpenUtau.Core;
+using ReactiveUI;
+using ReactiveUI.Primitives;
+using ReactiveUI.Primitives.Disposables;
 using Serilog;
 
 namespace OpenUtau.App.Views {
     public partial class SplashWindow : Window, IDisposable {
         public SplashWindow() {
             InitializeComponent();
-            SetStatusKey("progress.splash.starting");
+            UpdateLogo();
+            BuildStarField();
+            MessageBus.Current.Listen<ThemeChangedEvent>()
+                .Subscribe(_ => UpdateLogo())
+                .DisposeWith(disposable);
             this.Cursor = new Cursor(StandardCursorType.AppStarting);
-            Closed += (_, _) => disposable.Dispose();
             // Screens are not populated yet when Opened fires on X11 and
             // Wayland, so retry on activation changes until they are. This
             // fires several times per launch (GetObservable also pushes the
             // current value on subscribe), so Start() is guarded to run once.
-            disposable.Add(this.GetObservable(Window.IsActiveProperty)
-                .Subscribe(_ => SplashWindow_Opened()));
+            this.GetObservable(Window.IsActiveProperty)
+                .Subscribe(_ => SplashWindow_Opened())
+                .DisposeWith(disposable);
         }
 
-        private readonly CompositeDisposable disposable = new();
+        private readonly MultipleDisposable disposable = new();
         private bool started;
+
+        private void UpdateLogo() {
+            // The OpenUtau-LEO splash is always the dark night sky, so the white name is used in every theme.
+            LogoTypeDark.IsVisible = true;
+            LogoTypeLight.IsVisible = false;
+        }
 
         public void Dispose() {
             disposable.Dispose();
@@ -44,32 +53,17 @@ namespace OpenUtau.App.Views {
             Start();
         }
 
-        private void SetStatusKey(string key) {
-            void Apply() {
-                StatusText.Text = ThemeManager.GetString(key);
-            }
-            if (Dispatcher.UIThread.CheckAccess()) {
-                Apply();
-            } else {
-                Dispatcher.UIThread.Post(Apply);
-            }
-        }
-
         private void Start() {
             var mainThread = Thread.CurrentThread;
             var mainScheduler = TaskScheduler.FromCurrentSynchronizationContext();
             Task.Run(() => {
                 Log.Information("Initializing OpenUtau.");
-                SetStatusKey("progress.splash.tools");
                 ToolsManager.Inst.Initialize();
                 // Before the singer search, so the warnings it raises can be published.
-                SetStatusKey("progress.splash.plugins");
                 DocManager.Inst.Initialize(mainThread, mainScheduler);
-                DocManager.Inst.PostOnUIThread = action => Dispatcher.UIThread.Post(action);
-                SetStatusKey("progress.loadingsingers");
+                DocManager.Inst.PostOnUIThread = action => Avalonia.Threading.Dispatcher.UIThread.Post(action);
                 SingerManager.Inst.Initialize();
                 Log.Information("Initialized OpenUtau.");
-                SetStatusKey("progress.splash.audio");
                 InitAudio();
             }).ContinueWith(t => {
                 if (t.IsFaulted) {
@@ -78,7 +72,6 @@ namespace OpenUtau.App.Views {
                     return;
                 }
                 if (App.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) {
-                    SetStatusKey("progress.splash.ui");
                     var mainWindow = new MainWindow();
                     mainWindow.Show();
                     desktop.MainWindow = mainWindow;

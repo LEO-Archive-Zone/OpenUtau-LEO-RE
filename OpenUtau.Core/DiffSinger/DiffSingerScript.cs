@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Newtonsoft.Json;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 
@@ -31,13 +30,12 @@ namespace OpenUtau.Core.DiffSinger {
         public double[]? breathiness = null;
         public double[]? voicing = null;
         public double[]? tension = null;
-        public double[]? mouth_opening = null;
 
         public DiffSingerScript(RenderPhrase phrase, DsScriptExportOptions options) {
             float headMs = DiffSingerUtils.GetHeadMs(phrase);
             float tailMs = DiffSingerUtils.GetTailMs(phrase);
 
-            var notes = DiffSingerUtils.NotesForPitch(phrase);
+            var notes = phrase.notes;
             var phones = phrase.phones;
             DiffSingerSinger singer = phrase.singer as DiffSingerSinger;
 
@@ -83,13 +81,30 @@ namespace OpenUtau.Core.DiffSinger {
             }
             ph_num = phNumList.ToArray();
 
-            // Build the note arrays from the same notes as the pitch predictor:
-            // failed notes own no phone frames and must not appear in the script.
-            var (scriptNoteSeq, scriptNoteDurMs, scriptNoteSlur) =
-                DiffSingerUtils.ScriptNoteTimeline(phrase, headMs, tailMs);
-            noteSeq = scriptNoteSeq;
-            noteDurMs = scriptNoteDurMs;
-            note_slur = scriptNoteSlur;
+            //Build note arrays with rest notes inserted for gaps between notes
+            var noteSeqList = new List<int> { 0 };//head padding
+            var noteDurList = new List<double> { headMs+(notes[0].positionMs-phones[0].positionMs) };
+            var noteSlurList = new List<int> { 0 };//head padding
+            double prevNoteEndMs = notes[0].positionMs;
+            foreach(var note in notes) {
+                double gapMs = note.positionMs - prevNoteEndMs;
+                if (gapMs > 0) {
+                    //Insert a rest note for the gap
+                    noteSeqList.Add(0);
+                    noteDurList.Add(gapMs);
+                    noteSlurList.Add(0);
+                }
+                noteSeqList.Add((note.lyric == "SP" || note.lyric == "AP") ? 0 : note.tone);
+                noteDurList.Add(note.durationMs);
+                noteSlurList.Add(note.lyric.StartsWith("+") ? 1 : 0);
+                prevNoteEndMs = note.positionMs + note.durationMs;
+            }
+            noteSeqList.Add(0);//tail padding
+            noteDurList.Add(tailMs);
+            noteSlurList.Add(0);//tail padding
+            noteSeq = noteSeqList.ToArray();
+            noteDurMs = noteDurList.ToArray();
+            note_slur = noteSlurList.ToArray();
 
             var phDurFrames = DiffSingerUtils.DurationsMsToFrames(phDurMs, frameMs);
             int headFrames = phDurFrames[0];
@@ -159,42 +174,27 @@ namespace OpenUtau.Core.DiffSinger {
                             Format.Ustx.TENC,
                             frameMs, totalFrames, headFrames, tailFrames);
                     }
-                    if (varianceResult.mouthOpening != null) {
-                        mouth_opening = ComputeVarianceCurve(
-                            phrase, varianceResult.mouthOpening, varianceResult,
-                            phrase.mouthOpening,
-                            Format.Ustx.OPEC,
-                            frameMs, totalFrames, headFrames, tailFrames);
-                    }
                 }
             }
 
-            offsetMs = DiffSingerUtils.PitchInferenceStartMs(phrase, headMs);
+            offsetMs = phrase.phones[0].positionMs - headMs;
         }
 
         private static double[] ComputeVarianceCurve(
                 RenderPhrase phrase, float[] predicted, VarianceResult varianceResult,
                 float[] userCurve, string abbr,
                 double frameMs, int totalFrames, int headFrames, int tailFrames) {
-            double defaultValue = abbr == Format.Ustx.OPEC ? 50 : 0;
             var resampled = DiffSingerUtils.ResamplePaddedCurve(
                 predicted, totalFrames,
                 varianceResult.headFrames, varianceResult.tailFrames,
                 headFrames, tailFrames,
                 varianceResult.frameMs, (float)frameMs);
             var userSampled = DiffSingerUtils.SampleCurve(
-                phrase, userCurve, defaultValue, frameMs, totalFrames, headFrames, tailFrames,
+                phrase, userCurve, 0, frameMs, totalFrames, headFrames, tailFrames,
                 x => x).Select(x => (float)x).ToArray();
-            userSampled = PhonemeVarianceRemap.ApplyIfEnabled(
-                phrase, userSampled, abbr, (float)frameMs, headFrames, tailFrames);
-            var combined = resampled.Zip(userSampled,
-                    (p, u) => DiffSingerUtils.ApplyVarianceDelta(abbr, p, u))
-                .ToArray();
-            if (abbr == Format.Ustx.OPEC) {
-                PhonemeVarianceRemap.AttenuateCombinedMouthOpening(
-                    phrase, combined, (float)frameMs, headFrames, tailFrames);
-            }
-            return combined.Select(x => (double)x).ToArray();
+            var deltaFunc = DiffSingerUtils.VarianceDeltaFunctions[abbr];
+            return resampled.Zip(userSampled, deltaFunc)
+                .Select(x => (double)x).ToArray();
         }
 
         public RawDiffSingerScript toRaw() {
@@ -206,7 +206,7 @@ namespace OpenUtau.Core.DiffSinger {
                 .Select(x => new DiffSingerScript(x, options).toRaw())
                 .ToArray();
             File.WriteAllText(filePath,
-                JsonConvert.SerializeObject(ScriptArray, Formatting.Indented),
+                Json.Serialize(ScriptArray),
                 new UTF8Encoding(false));
         }
     }
@@ -237,8 +237,6 @@ namespace OpenUtau.Core.DiffSinger {
         public string? voicing = null;
         public string? tension_timestep = null;
         public string? tension = null;
-        public string? mouth_opening_timestep = null;
-        public string? mouth_opening = null;
 
         static string FormatMsAsSeconds(double ms) {
             return (ms / 1000).ToString("G9", CultureInfo.InvariantCulture);
@@ -295,11 +293,6 @@ namespace OpenUtau.Core.DiffSinger {
             if (script.tension != null) {
                 tension_timestep = f0_timestep;
                 tension = String.Join(" ", script.tension.Select(FormatValue));
-            }
-
-            if (script.mouth_opening != null) {
-                mouth_opening_timestep = f0_timestep;
-                mouth_opening = String.Join(" ", script.mouth_opening.Select(FormatValue));
             }
         }
     }

@@ -1,0 +1,14 @@
+The "Classical Piano" sound of the piano roll uses recordings from
+
+  Salamander Grand Piano V3 by Alexander Holm (a Yamaha C5 grand piano)
+  License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+           https://creativecommons.org/licenses/by/3.0/
+  Original: https://archive.org/details/SalamanderGrandPianoV3
+  Taken from the FLAC version: https://github.com/sfzinstruments/SalamanderGrandPiano
+
+Changes: only velocity layer 10 is used (30 recordings, one every three keys);
+tuned with the "retuned" table of that repository plus 3 cents, the silence
+before the attack removed, cut to 5 seconds with a fade out, made quieter,
+converted to 44.1 kHz Ogg Vorbis. The files are named after their MIDI note.
+
+The author does not endorse this program.

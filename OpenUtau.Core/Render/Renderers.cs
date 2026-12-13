@@ -101,29 +101,20 @@ namespace OpenUtau.Core.Render {
 
         public static void ApplyDynamics(RenderPhrase phrase, RenderResult result) {
             const int interval = 5;
-            if (phrase.dynamics == null || result.samples == null || result.samples.Length == 0) {
+            if (phrase.dynamics == null) {
                 return;
             }
-            int startTick = phrase.position - phrase.pitchLeading;
+            int startTick = phrase.position - phrase.leading;
             double startMs = result.positionMs - result.leadingMs;
             int startSample = 0;
-            int sampleLen = result.samples.Length;
             for (int i = 0; i < phrase.dynamics.Length; ++i) {
                 int endTick = startTick + interval;
                 double endMs = phrase.timeAxis.TickPosToMsPos(endTick);
-                // Smart-merge owned windows (and any shorter PCM) can start after the
-                // dynamics timeline; clamp so early intervals do not produce negative
-                // sample indices that later explode into IndexOutOfRange.
-                int endSample = Math.Clamp(
-                    (int)((endMs - startMs) / 1000 * 44100), 0, sampleLen);
-                startSample = Math.Clamp(startSample, 0, sampleLen);
+                int endSample = Math.Min((int)((endMs - startMs) / 1000 * 44100), result.samples.Length);
                 float a = phrase.dynamics[i];
                 float b = (i + 1) == phrase.dynamics.Length ? phrase.dynamics[i] : phrase.dynamics[i + 1];
-                if (endSample > startSample) {
-                    float denom = endSample - startSample;
-                    for (int j = startSample; j < endSample; ++j) {
-                        result.samples[j] *= a + (b - a) * (j - startSample) / denom;
-                    }
+                for (int j = startSample; j < endSample; ++j) {
+                    result.samples[j] *= a + (b - a) * (j - startSample) / (endSample - startSample);
                 }
                 startTick = endTick;
                 startSample = endSample;

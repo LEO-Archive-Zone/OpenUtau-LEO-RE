@@ -1,12 +1,12 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using K4os.Hash.xxHash;
 using OpenUtau.Classic;
-using OpenUtau.Classic.Hifisampler;
 using OpenUtau.Core.SingerHub;
+using OpenUtau.Classic.Hifisampler;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Serilog;
@@ -56,7 +56,6 @@ namespace OpenUtau.Core.DiffSinger {
         public DsPitch pitchPredictor = null;
         public DiffSingerSpeakerEmbedManager speakerEmbedManager = null;
         public DsVariance variancePredictor = null;
-        bool? pitchUsesExpr;
         /// <summary>
         /// Guards the lazily created native models above: building one, using one and freeing one
         /// are mutually exclusive per singer. Locking the model instances themselves cannot do
@@ -68,36 +67,6 @@ namespace OpenUtau.Core.DiffSinger {
         public object SessionLock { get; } = new object();
         public bool HasPitchPredictor => File.Exists(Path.Join(Location, "dspitch", "dsconfig.yaml"));
         public bool HasVariancePredictor => File.Exists(Path.Join(Location,"dsvariance", "dsconfig.yaml"));
-
-        /// <summary>
-        /// Reads <c>dspitch/dsconfig.yaml</c> <c>use_expr</c> without constructing ONNX sessions.
-        /// Expression suggestion sync runs on the UI thread when a part opens; loading the pitch
-        /// model there has terminated the process with an access violation inside OnnxRuntime.
-        /// </summary>
-        public bool PitchPredictorUsesExpr {
-            get {
-                if (pitchPredictor != null) {
-                    return pitchPredictor.UseExpr;
-                }
-                if (pitchUsesExpr.HasValue) {
-                    return pitchUsesExpr.Value;
-                }
-                if (!HasPitchPredictor) {
-                    pitchUsesExpr = false;
-                    return false;
-                }
-                try {
-                    var path = Path.Join(Location, "dspitch", "dsconfig.yaml");
-                    var config = Yaml.DefaultDeserializer.Deserialize<DsConfig>(
-                        File.ReadAllText(path, Encoding.UTF8));
-                    pitchUsesExpr = config.use_expr;
-                } catch (Exception e) {
-                    Log.Warning(e, "Failed to read pitch use_expr for {Singer}", Id);
-                    pitchUsesExpr = false;
-                }
-                return pitchUsesExpr.Value;
-            }
-        }
 
         public DiffSingerSinger(Voicebank voicebank) {
             this.voicebank = voicebank;
@@ -266,46 +235,13 @@ namespace OpenUtau.Core.DiffSinger {
             lock (SessionLock) {
                 if (acousticSession is null) {
                     var acousticPath = Path.Combine(Location, dsConfig.acoustic);
-                    var acousticBytes = File.ReadAllBytes(acousticPath);
-                    acousticHash = XXH64.DigestOf(acousticBytes);
-                    acousticSession = Onnx.getInferenceSession(acousticBytes, OnnxRunnerChoice.Default);
+                    // LEO 0.3.83: hash by streaming and let onnxruntime open the file,
+                    // instead of reading the whole model into memory (see ModelFileHash).
+                    acousticHash = ModelFileHash.Of(acousticPath);
+                    acousticSession = Onnx.getInferenceSession(acousticPath, OnnxRunnerChoice.Default);
                 }
                 return acousticSession;
             }
-        }
-
-        public bool IsAcousticSessionLoaded {
-            get { lock (SessionLock) { return acousticSession != null; } }
-        }
-
-        public bool IsVocoderLoaded {
-            get { lock (SessionLock) { return vocoder != null; } }
-        }
-
-        public bool IsVariancePredictorLoaded {
-            get { lock (SessionLock) { return variancePredictor != null; } }
-        }
-
-        public bool SupportsAcousticRetake =>
-            DiffSingerAcousticRetake.Supports(getAcousticSession(), dsConfig);
-
-        public bool SupportsPhonemeBlend {
-            get {
-                try {
-                    return DiffSingerPhonemeBlend.Supports(getAcousticSession());
-                } catch (Exception e) {
-                    Log.Warning(e, "Failed to detect phoneme blend support for {Singer}", Name);
-                    return false;
-                }
-            }
-        }
-
-        public bool TryPhonemeTokenize(string phoneme, out int token) {
-            token = 0;
-            if (phonemeTokens == null || phonemeTokens.Count == 0) {
-                return false;
-            }
-            return phonemeTokens.TryGetValue(phoneme, out token);
         }
 
         public DsVocoder getVocoder() {
@@ -349,14 +285,7 @@ namespace OpenUtau.Core.DiffSinger {
             lock (SessionLock) {
                 if(pitchPredictor is null) {
                     if(HasPitchPredictor){
-                        try {
-                            pitchPredictor = new DsPitch(Path.Join(Location, "dspitch"));
-                            pitchUsesExpr = pitchPredictor.UseExpr;
-                        } catch (Exception e) {
-                            Log.Error(e, "Failed to load pitch predictor for {Singer}", Id);
-                            pitchUsesExpr = false;
-                            return null;
-                        }
+                        pitchPredictor = new DsPitch(Path.Join(Location, "dspitch"));
                     }
                 }
                 return pitchPredictor;
@@ -401,21 +330,20 @@ namespace OpenUtau.Core.DiffSinger {
 
         public override void FreeMemory(){
             Log.Information($"Freeing memory for singer {Id}");
-            // LifecycleLock waits out any DiffSinger.Render that still holds a session reference
-            // obtained before SessionLock; DmlLock covers DirectML create/run/dispose overlap.
-            lock (DiffSingerRenderer.LifecycleLock) {
-                using var dmlScope = Onnx.EnterDmlScope();
-                lock (SessionLock) {
-                    acousticSession?.Dispose();
-                    acousticSession = null;
-                    vocoder?.Dispose();
-                    vocoder = null;
-                    pitchPredictor?.Dispose();
-                    pitchPredictor = null;
-                    variancePredictor?.Dispose();
-                    variancePredictor = null;
-                    DiffSingerRealCurveScheduler.CancelAll();
-                }
+            // SessionLock only covers session creation, while a render may be mid-inference on a
+            // session it already holds; the DirectML scope keeps this disposal from tearing down a
+            // session that another thread is creating, running or disposing.
+            using var dmlScope = Onnx.EnterDmlScope();
+            lock (SessionLock) {
+                acousticSession?.Dispose();
+                acousticSession = null;
+                vocoder?.Dispose();
+                vocoder = null;
+                pitchPredictor?.Dispose();
+                pitchPredictor = null;
+                variancePredictor?.Dispose();
+                variancePredictor = null;
+                DiffSingerRealCurveScheduler.CancelAll();
             }
         }
     }

@@ -1,30 +1,10 @@
-<!--Lunai overlay for pt-BR. Not managed by Crowdin.-->
+﻿<!--Lunai overlay for pt-BR. Not managed by Crowdin.-->
 <!--Professional UI translation of Lunai-only strings.-->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <system:String x:Key="context.part.generateharmonies">Criar harmonias...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">Criar double vocal...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">Criar double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">Criando double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">Criar double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Number of doubles</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Steps</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Clone the selected DiffSinger part onto a new track, then optionally randomize phoneme timings, warp the pitch curve, and blend a new pitch generation.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Generate DiffSinger pitch and add to existing curve</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">All steps are enabled by default. Turn off any step you want to skip.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Max offset (ticks)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Pitch expression (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Randomize phoneme timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Warp existing pitch curve to new timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Merging pitch curves...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Cloning track and part...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Done</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Building phonemes...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Building render phrases...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Generating DiffSinger pitch...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Randomizing phoneme timings and warping pitch...</system:String>
+  <system:String x:Key="context.part.generateharmonies">Gerar harmonias...</system:String>
 
   <system:String x:Key="dialogs.about.close">Fechar</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">Exibindo a lista incorporada de colaboradores.</system:String>
@@ -47,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">Exportar script do DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.variance">Parâmetros de variância</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Ative o cache de tensores do DiffSinger nas Preferências para exportar curvas de parâmetros de variância.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">Criar harmonias</system:String>
+  <system:String x:Key="dialogs.harmony.caption">Gerar harmonias</system:String>
   <system:String x:Key="dialogs.harmony.description">Crie novas faixas de harmonia a partir da parte selecionada. As notas são transpostas diatonicamente na tonalidade escolhida.</system:String>
   <system:String x:Key="dialogs.harmony.hint">Cada voz selecionada cria uma nova faixa abaixo da fonte com notas transpostas. O cantor e as configurações são copiados da faixa de origem.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">Vozes de harmonia</system:String>
@@ -150,8 +130,7 @@
 
   <system:String x:Key="phoneme.show.error">Alt + clique para ver o erro completo</system:String>
 
-  <system:String x:Key="pianoroll.menu.part.generateharmonies">Criar harmonias...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">Criar double vocal...</system:String>
+  <system:String x:Key="pianoroll.menu.part.generateharmonies">Gerar harmonias...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(legado)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">Expandir piano roll na janela</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">Modo de gravação TikTok</system:String>
@@ -270,6 +249,7 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">Mostrar prévia do caminho da câmera</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">Limite de semitons</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">Posição vertical da nota</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">Retomada local de pitch do DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">Mostrar prévia de patch acústico de F0 no piano roll</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">Interpolar F0 acústico de consoantes surdas do DiffSinger (experimental)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">Pesquisar por nome ou tecla...</system:String>
@@ -390,7 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">Fechar painel</system:String>
   <system:String x:Key="workspace.panel.expressions">Project Expressions</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default voice color for new notes</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default color</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Open in expression panel</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.singer">Cantor</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.savedwith">Salvo com</system:String>

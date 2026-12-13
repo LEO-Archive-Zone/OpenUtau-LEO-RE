@@ -1,4 +1,4 @@
-using OpenUtau.Core.Ustx;
+﻿using OpenUtau.Core.Ustx;
 using Xunit;
 
 
@@ -34,27 +34,6 @@ namespace OpenUtau.Core {
             Assert.Equal(7200, timeAxis.MsPosToTickPos(9000));
             Assert.Equal(15960, timeAxis.MsPosToTickPos(21833.33333333));
             Assert.Equal(24000, timeAxis.MsPosToTickPos(37166.66666667));
-        }
-
-        [Fact]
-        public void SampleMsToTickPosMatchesMsPosToTickPos() {
-            var timeAxis = new TimeAxis();
-            var project = new UProject();
-            project.timeSignatures.Add(new UTimeSignature(5, 3, 8));
-            project.timeSignatures.Add(new UTimeSignature(11, 4, 4));
-            project.tempos.Add(new UTempo(4800, 75));
-            project.tempos.Add(new UTempo(9600, 90));
-            project.tempos.Add(new UTempo(18000, 60));
-            timeAxis.BuildSegments(project);
-
-            const double startMs = 100;
-            const double stepMs = 10;
-            const int length = 4000;
-            var sampled = new int[length];
-            timeAxis.SampleMsToTickPos(startMs, stepMs, sampled);
-            for (int i = 0; i < length; i++) {
-                Assert.Equal(timeAxis.MsPosToTickPos(startMs + i * stepMs), sampled[i]);
-            }
         }
 
         [Fact]

@@ -1,5 +1,4 @@
-﻿using OpenUtau.Core.Render;
-using OpenUtau.Core.Ustx;
+﻿using OpenUtau.Core.Ustx;
 using SharpCompress;
 
 namespace OpenUtau.Core {
@@ -69,9 +68,7 @@ namespace OpenUtau.Core {
                     note.position += deltaDur;
                 }
                 foreach (var curve in part.curves) {
-                    for (var i = 0; i < curve.xs.Count; i++) {
-                        curve.xs[i] += deltaDur;
-                    }
+                    curve.Shift(deltaDur);
                 }
             } else {
                 part.Duration += deltaDur;
@@ -85,9 +82,7 @@ namespace OpenUtau.Core {
                     note.position -= deltaDur;
                 }
                 foreach (var curve in part.curves) {
-                    for (var i = 0; i < curve.xs.Count; i++) {
-                        curve.xs[i] -= deltaDur;
-                    }
+                    curve.Shift(-deltaDur);
                 }
             } else {
                 part.Duration -= deltaDur;
@@ -180,31 +175,5 @@ namespace OpenUtau.Core {
         public override string ToString() => "Replace part";
         public override void Execute() => project.parts[index] = newPart;
         public override void Unexecute() => project.parts[index] = part;
-    }
-
-    /// <summary>Sets the SP/AP bridge phoneme for a DiffSinger merged-phrase rest.</summary>
-    public class SetMergeGapPhonemeCommand : PartCommand {
-        public readonly new UVoicePart part;
-        readonly int gapStartTick;
-        readonly string oldPhoneme;
-        readonly string newPhoneme;
-
-        public override ValidateOptions ValidateOptions => new ValidateOptions {
-            SkipTiming = true,
-            Part = part,
-        };
-
-        public SetMergeGapPhonemeCommand(UProject project, UVoicePart part, int gapStartTick, string phoneme)
-                : base(project, part) {
-            this.part = part;
-            this.gapStartTick = gapStartTick;
-            oldPhoneme = MergeGapUtil.GetPhoneme(part, gapStartTick);
-            newPhoneme = MergeGapUtil.Normalize(phoneme);
-        }
-
-        public override string ToString() => "Set merge gap phoneme";
-
-        public override void Execute() => MergeGapUtil.SetPhoneme(part, gapStartTick, newPhoneme);
-        public override void Unexecute() => MergeGapUtil.SetPhoneme(part, gapStartTick, oldPhoneme);
     }
 }

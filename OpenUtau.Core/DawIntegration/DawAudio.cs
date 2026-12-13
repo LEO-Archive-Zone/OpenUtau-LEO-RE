@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using K4os.Hash.xxHash;
-using OpenUtau.Core.Render;
 using OpenUtau.Core.SignalChain;
 using OpenUtau.Core.Ustx;
 
@@ -44,7 +43,7 @@ namespace OpenUtau.Core.DawIntegration {
 
         /// <summary>
         /// Extracts the rendered audio covering a part's own tick range, from the
-        /// transport's per-phrase slot registry (<see cref="PlaybackManager.MixPlanner"/>).
+        /// transport's per-phrase slot registry (<see cref="PlaybackManager.MixPlanner")).
         /// </summary>
         /// <remarks>
         /// Voice parts only. <see cref="UWavePart"/> audio is out of v1 scope: it is user-supplied
@@ -58,7 +57,7 @@ namespace OpenUtau.Core.DawIntegration {
         /// </returns>
         public static bool TryExtractPart(UProject project, UVoicePart part, out float[] samples) {
             samples = Array.Empty<float>();
-            RenderPartRequest? request;
+            OpenUtau.Core.Render.RenderPartRequest? request;
             try {
                 // Wait for the latest phrase build so the extraction targets
                 // the current phrases.
@@ -97,7 +96,7 @@ namespace OpenUtau.Core.DawIntegration {
             if (count <= 0) {
                 return false;
             }
-            // TryGetPartPlacements returns only Ready placements, so this transient slot set
+            // TryGetPartPcm returns only Ready placements, so this transient slot set
             // mixes like the finished part.
             var slots = new SampleSlot[pcmList.Count];
             for (int i = 0; i < pcmList.Count; i++) {

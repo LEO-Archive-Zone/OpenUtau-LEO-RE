@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using K4os.Hash.xxHash;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -19,7 +20,9 @@ namespace OpenUtau.Core.DiffSinger {
         public string Filename => filename;
 
         public DiffSingerCache(ulong identifier, ICollection<NamedOnnxValue> inputs) {
-            using var stream = new MemoryStream();
+            // LEO 0.3.83: hashed as written (same bytes, same value as before), instead of
+            // serializing every input into a growing MemoryStream and copying it once more.
+            using var stream = new Util.XxHashStream();
             using (var writer = new BinaryWriter(stream)) {
                 writer.Write(identifier);
                 foreach (var onnxValue in inputs.OrderBy(v => v.Name, StringComparer.InvariantCulture)) {
@@ -27,7 +30,7 @@ namespace OpenUtau.Core.DiffSinger {
                 }
             }
 
-            hash = XXH64.DigestOf(stream.ToArray());
+            hash = stream.Digest();
             filename = $"ds-{hash:x16}.tensorcache";
         }
 
@@ -193,10 +196,33 @@ namespace OpenUtau.Core.DiffSinger {
             } else {
                 // numeric tensor
                 // data
-                var data = new byte[size * tensor.GetTypeInfo().TypeSize];
-                Buffer.BlockCopy(tensor.ToArray(), 0, data, 0, data.Length);
-                writer.Write(data);
+                int byteCount = size * tensor.GetTypeInfo().TypeSize;
+                if (tensor is DenseTensor<T> dense && IsPrimitive<T>()) {
+                    // LEO 0.3.83: the tensor's own memory, written as is: the same bytes as the
+                    // copy below (BlockCopy copies the memory too), without two extra copies.
+                    WriteRaw(writer, dense, byteCount);
+                } else {
+                    var data = new byte[byteCount];
+                    Buffer.BlockCopy(tensor.ToArray(), 0, data, 0, data.Length);
+                    writer.Write(data);
+                }
             }
+        }
+
+        // Buffer.BlockCopy accepts arrays of primitive types only (not Float16/BFloat16), so only
+        // these take the direct path; the others keep the old code and its behavior.
+        static bool IsPrimitive<T>() => typeof(T).IsPrimitive;
+
+        static void WriteRaw<T>(BinaryWriter writer, DenseTensor<T> dense, int byteCount) {
+            var span = dense.Buffer.Span;
+            // AsBytes needs T : struct, which this generic method cannot promise; same view of the memory.
+            var bytes = MemoryMarshal.CreateReadOnlySpan(
+                ref System.Runtime.CompilerServices.Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(span)),
+                span.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
+            if (bytes.Length < byteCount) {
+                throw new InvalidDataException("[TensorCache] Tensor buffer is smaller than its size.");
+            }
+            writer.Write(bytes.Slice(0, byteCount));
         }
 
         private static NamedOnnxValue DeserializeNamedOnnxValue(BinaryReader reader) {

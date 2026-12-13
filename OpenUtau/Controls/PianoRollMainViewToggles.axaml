@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl x:CompileBindings="False" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:OpenUtau.App.Controls"
              x:Class="OpenUtau.App.Controls.PianoRollMainViewToggles">
@@ -64,6 +64,18 @@
       <Grid Classes="toolbarIconHostSide">
         <Grid Classes="toolbarIconHostSideLayout">
           <Path Classes="stroked" Data="M 5.5 11.5 L 8 11.5 L 8.5 11 L 9.5 7 L 10 6.5 L 12.5 6.5"/>
+        </Grid>
+      </Grid>
+    </ToggleButton>
+    <ToggleButton Name="AcousticPitchToggle" Classes="sideToolbarToggle acousticPitchToggle" Margin="0" Padding="0"
+                  IsVisible="{Binding ShowDiffSingerToolbar, RelativeSource={RelativeSource AncestorType=c:PianoRollMainViewToggles}}"
+                  IsChecked="{Binding AppearancePreferences.DiffSingerShowAcousticF0PatchPreview, Mode=TwoWay}">
+      <ToolTip.Tip>
+        <TextBlock Text="{DynamicResource pianoroll.toggle.acousticpitch}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>
+      </ToolTip.Tip>
+      <Grid Classes="toolbarIconHostSide">
+        <Grid Classes="toolbarIconHostSideLayout">
+          <Path Classes="stroked" StrokeDashArray="1.5,1" Data="M 5.5 11.5 L 8 11.5 L 8.5 11 L 9.5 7 L 10 6.5 L 12.5 6.5"/>
         </Grid>
       </Grid>
     </ToggleButton>
@@ -182,22 +194,34 @@
         </Grid>
       </Grid>
     </ToggleButton>
-    <ToggleButton Name="KeepPhonemeTimingToggle" Classes="sideToolbarToggle keepPhonemeTimingToggle" Margin="0" Padding="0"
-                  IsChecked="{Binding NotesViewModel.KeepPhonemeTiming}">
+    <ToggleButton Name="CurveFollowToggle" Classes="sideToolbarToggle curveFollowToggle" Margin="0" Padding="0"
+                  IsChecked="{Binding AppearancePreferences.CurveFollowOn, Mode=OneWay}" Click="OnCurveFollowMenu">
+      <FlyoutBase.AttachedFlyout>
+        <MenuFlyout Placement="Right">
+          <MenuItem Header="{DynamicResource prefs.curvefollow.off}" Click="OnCurveFollow" Tag="0">
+            <MenuItem.Icon>
+              <CheckBox IsHitTestVisible="False" Focusable="False" IsChecked="{Binding AppearancePreferences.CurveFollowOff, Mode=OneWay}"/>
+            </MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{DynamicResource prefs.curvefollow.pitch}" Click="OnCurveFollow" Tag="1">
+            <MenuItem.Icon>
+              <CheckBox IsHitTestVisible="False" Focusable="False" IsChecked="{Binding AppearancePreferences.CurveFollowPitch, Mode=OneWay}"/>
+            </MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{DynamicResource prefs.curvefollow.all}" Click="OnCurveFollow" Tag="2">
+            <MenuItem.Icon>
+              <CheckBox IsHitTestVisible="False" Focusable="False" IsChecked="{Binding AppearancePreferences.CurveFollowAll, Mode=OneWay}"/>
+            </MenuItem.Icon>
+          </MenuItem>
+        </MenuFlyout>
+      </FlyoutBase.AttachedFlyout>
       <ToolTip.Tip>
-        <TextBlock Text="{DynamicResource pianoroll.toggle.keepphonemetiming}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>
+        <TextBlock Text="{DynamicResource pianoroll.toggle.curvefollow}" Foreground="{DynamicResource ToolTipForegroundBrush}"/>
       </ToolTip.Tip>
       <Grid Classes="toolbarIconHostSide">
         <Grid Classes="toolbarIconHostSideLayout">
-          <!--From https://pictogrammers.com/library/mdi/icon/pin/-->
-          <Path Classes="filled" Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z">
-            <Path.RenderTransform>
-              <TransformGroup>
-                <ScaleTransform ScaleX=".6" ScaleY=".6" />
-                <TranslateTransform X="-2" Y="-2"/>
-              </TransformGroup>
-            </Path.RenderTransform>
-          </Path>
+          <Path Classes="filled" Data="M 3.5 11.5 L 14.5 11.5 L 14.5 14.5 L 3.5 14.5 Z"/>
+          <Path Classes="stroked" Data="M 3.5 8.5 C 5.5 8.5 5.5 4 7.5 4 C 9.5 4 9.5 8.5 11.5 8.5 C 13 8.5 13.5 7 14.5 5.5"/>
         </Grid>
       </Grid>
     </ToggleButton>

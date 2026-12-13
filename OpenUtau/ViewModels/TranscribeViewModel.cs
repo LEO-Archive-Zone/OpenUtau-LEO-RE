@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenUtau.Core.Analysis;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -14,7 +15,7 @@ namespace OpenUtau.App.ViewModels {
     public partial class TranscribeViewModel : ViewModelBase {
         // --- Availability ---
         public bool SomeAvailable { get; }
-        public bool GameAvailable { get; private set; }
+        public bool GameAvailable { get; }
         public bool RmvpeAvailable { get; }
 
         // --- Algorithm selection ---

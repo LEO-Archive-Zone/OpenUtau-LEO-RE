@@ -12,6 +12,7 @@ using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Views {
     public partial class ExpressionDefaultsPane : UserControl {
@@ -31,30 +32,6 @@ namespace OpenUtau.App.Views {
             };
             MessageBus.Current.Listen<ScrollbarsStyleChangedEvent>()
                 .Subscribe(_ => ScheduleApplyScrollStyle());
-        }
-
-        void OnProjectModePressed(object? sender, PointerPressedEventArgs e) {
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) {
-                return;
-            }
-            if (Vm != null) {
-                Vm.IsTrackMode = false;
-            }
-            e.Handled = true;
-        }
-
-        void OnTrackModePressed(object? sender, PointerPressedEventArgs e) {
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) {
-                return;
-            }
-            if (Vm != null && Vm.CanUseTrackMode) {
-                Vm.IsTrackMode = true;
-            }
-            e.Handled = true;
-        }
-
-        void OnClearTrackOverridesClick(object? sender, RoutedEventArgs e) {
-            Vm?.ClearAllTrackOverrides();
         }
 
         void ScheduleApplyScrollStyle() {
@@ -104,46 +81,6 @@ namespace OpenUtau.App.Views {
             pianoRoll.ViewModel.NotesViewModel.ShowExpressions = true;
             int selectorIndex = DocManager.Inst.Project.expPrimary;
             DocManager.Inst.ExecuteCmd(new SelectExpressionNotification(item.Abbr, selectorIndex, true));
-            e.Handled = true;
-        }
-
-        void OnDefaultValuePressed(object? sender, PointerPressedEventArgs e) {
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) {
-                return;
-            }
-            if (sender is not Control { DataContext: ExpressionDefaultItem item } ||
-                !item.ShowMixSlider ||
-                Vm == null) {
-                return;
-            }
-            var owner = GetOwnerWindow();
-            if (owner == null) {
-                return;
-            }
-            var dialog = new TypeInDialog();
-            dialog.Title = item.Name;
-            dialog.SetText(item.DefaultValue.ToString(
-                "0.##", System.Globalization.CultureInfo.CurrentCulture));
-            dialog.onFinish = s => {
-                var raw = (s ?? string.Empty).Trim();
-                if (!(float.TryParse(raw, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.CurrentCulture, out float value) ||
-                    float.TryParse(raw, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out value))) {
-                    return;
-                }
-                if (item.Max >= item.Min) {
-                    value = Math.Clamp(value, item.Min, item.Max);
-                }
-                if (Math.Abs(value - item.DefaultValue) < 0.0001f) {
-                    return;
-                }
-                Vm.BeginEdit(item);
-                Vm.PreviewEdit(item, value);
-                Vm.EndEdit(item);
-            };
-            dialog.ShowDialog(owner);
-            e.Pointer.Capture(null);
             e.Handled = true;
         }
 

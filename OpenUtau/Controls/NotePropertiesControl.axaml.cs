@@ -14,6 +14,7 @@ using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using Serilog;
 using SharpCompress;
 
@@ -128,7 +129,7 @@ foreach (var box in this.GetLogicalDescendants().OfType<TextBox>()) {
                 textBoxValue = text.Text ?? string.Empty;
             }
         }
-        void OnTextBoxLostFocus(object? sender, RoutedEventArgs args) {
+        void OnTextBoxLostFocus(object? sender, FocusChangedEventArgs args) {
             Log.Debug("Note property textbox lost focus");
             if (sender is TextBox textBox && textBoxValue != textBox.Text && textBox.Tag is string tag && !string.IsNullOrEmpty(tag)) {
                 DocManager.Inst.StartUndoGroup("command.property.edit");
@@ -223,11 +224,7 @@ foreach (var box in this.GetLogicalDescendants().OfType<TextBox>()) {
                 } else if (cmd is LoadProjectNotification) {
                     LoadPart(null);
                 } else if (cmd is SingersRefreshedNotification srn && srn.singer != null && ViewModel.Part != null) {
-                    var tracks = DocManager.Inst.Project.tracks;
-                    if (ViewModel.Part.trackNo < 0 || ViewModel.Part.trackNo >= tracks.Count) {
-                        return;
-                    }
-                    var singer = tracks[ViewModel.Part.trackNo].Singer;
+                    var singer = DocManager.Inst.Project.tracks[ViewModel.Part.trackNo].Singer;
                     if (singer != null && singer == srn.singer) {
                         LoadPart(ViewModel.Part);
                     }

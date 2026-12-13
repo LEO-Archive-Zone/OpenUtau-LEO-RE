@@ -20,12 +20,10 @@ namespace OpenUtau.Core.Ustx {
         public void Validate(UTrack track) {
             if (track.Singer == null || !track.Singer.Found) {
                 renderer = null;
+                Renderer = null;
                 resampler = null;
-                wavtool = null;
-            }
-            if (Render.SineRenderer.IsFallbackActive(track)) {
-                Renderer = Render.SineRenderer.RendererFor(track);
                 Resampler = null;
+                wavtool = null;
                 Wavtool = null;
                 return;
             }
@@ -92,7 +90,7 @@ namespace OpenUtau.Core.Ustx {
         [YamlIgnore] public int TrackNo { set; get; }
         public string TrackName { get; set; } = "New Track";
         public string TrackColor { get; set; } = "Blue";
-        static string NewTrackColor() => Util.Preferences.ResolveDefaultTrackColor();
+        static string NewTrackColor(int trackIndex = 0) => Util.Preferences.ResolveDefaultTrackColor(trackIndex);
         [YamlIgnore] public bool Muted { set; get; }
         public bool Mute { get; set; }
         public bool Solo { get; set; }
@@ -103,11 +101,6 @@ namespace OpenUtau.Core.Ustx {
         public double Pan { set; get; }
 
         public List<UExpressionDescriptor> TrackExpressions { get; set; } = new List<UExpressionDescriptor>();
-        /// <summary>
-        /// Per-track empty-baseline overrides (abbr → value). Missing key inherits project CustomDefaultValue.
-        /// Independent of TrackExpressions (full descriptor overrides).
-        /// </summary>
-        public Dictionary<string, float> ExpressionDefaultOverrides { get; set; } = new Dictionary<string, float>();
         /// <summary>The id of an expression graph overriding the project's default for this track's renderer.</summary>
         public string? ExpressionGraph { get; set; }
         [YamlIgnore] public UExpressionDescriptor VoiceColorExp { set; get; }
@@ -118,7 +111,7 @@ namespace OpenUtau.Core.Ustx {
             TrackColor = NewTrackColor();
         }
         public UTrack(UProject project) {
-            TrackColor = NewTrackColor();
+            TrackColor = NewTrackColor(project?.tracks?.Count ?? 0);
             int trackCount = 0;
             if (project.tracks != null && project.tracks.Count > 0) {
                 trackCount = project.tracks.Max(t => int.TryParse(t.TrackName.Replace("Track", ""), out int result) ? result : 0);
@@ -134,10 +127,6 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public bool TryGetExpDescriptor(UProject project, string abbr, out UExpressionDescriptor descriptor) {
-            descriptor = null!;
-            if (string.IsNullOrEmpty(abbr) || project?.expressions == null) {
-                return false;
-            }
             if (abbr == Format.Ustx.CLR && VoiceColorExp != null) {
                 descriptor = VoiceColorExp;
                 return true;
@@ -145,21 +134,19 @@ namespace OpenUtau.Core.Ustx {
                 descriptor = VoiceColor2Exp;
                 return true;
             }
-            var trackExp = TrackExpressions?.FirstOrDefault(e => e != null && e.abbr == abbr);
-            if (trackExp != null) {
-                descriptor = trackExp;
-                return true;
-            } else if (project.expressions.TryGetValue(abbr, out descriptor) && descriptor != null) {
-                return true;
+            foreach (var trackExp in TrackExpressions) {
+                if (trackExp.abbr == abbr) {
+                    descriptor = trackExp;
+                    return true;
+                }
             }
-            descriptor = null!;
-            return false;
+            return project.expressions.TryGetValue(abbr, out descriptor);
         }
 
         public List<UExpressionDescriptor> GetSupportedExps(UProject project) {
             var list = new List<UExpressionDescriptor>();
-            var renderer = RendererSettings?.Renderer;
-            if (renderer == null || project?.expressions == null) {
+            var renderer = RendererSettings.Renderer;
+            if (renderer == null) {
                 return list;
             }
             foreach (var descriptor in project.expressions.Values) {
@@ -176,34 +163,6 @@ namespace OpenUtau.Core.Ustx {
                 }
             }
             return list;
-        }
-
-        /// <summary>
-        /// Whether a part curve looks like a vocal mode carried over from another editor, which is offered for
-        /// remapping onto a DiffSinger voice color when a project is opened. Voice color curves and any curve the
-        /// track's renderer supports (e.g. DiffSinger's velc) are this track's own expressions, not imported modes.
-        /// </summary>
-        public bool IsImportedVocalModeCurve(UCurve curve) {
-            if (curve?.descriptor == null) {
-                return false;
-            }
-            // Voice color curves are cl01, cl02, ...; an imported mode such as "Clear" (abbr "clear") is not one.
-            if (curve.abbr.Length > 2 && curve.abbr.StartsWith("cl", StringComparison.OrdinalIgnoreCase)
-                && curve.abbr.Substring(2).All(char.IsDigit)) {
-                return false;
-            }
-            if (RendererSettings?.Renderer?.SupportsExpression(curve.descriptor) == true) {
-                return false;
-            }
-            // Fixed denylist: default project curves and Lunai DiffSinger-only curves that may not be
-            // advertised via SupportsExpression when optional prefs/embeds are off.
-            return curve.abbr != Format.Ustx.DYN && curve.abbr != Format.Ustx.PITD && curve.abbr != Format.Ustx.TENC &&
-                curve.abbr != Format.Ustx.BREC && curve.abbr != Format.Ustx.GENC && curve.abbr != Format.Ustx.VOIC &&
-                curve.abbr != Format.Ustx.SHFC && curve.abbr != Format.Ustx.CLR && curve.abbr != Format.Ustx.CLRY &&
-                curve.abbr != Format.Ustx.XSY && curve.abbr != Format.Ustx.GRWC && curve.abbr != Format.Ustx.OPEC &&
-                curve.abbr != DiffSinger.DiffSingerUtils.VELC && curve.abbr != DiffSinger.DiffSingerUtils.ENE &&
-                curve.abbr != DiffSinger.DiffSingerUtils.PEXP && curve.abbr != DiffSinger.DiffSingerUtils.VPIT &&
-                curve.abbr != DiffSinger.DiffSingerUtils.AF0Z;
         }
 
         public void OnSingerRefreshed() {
@@ -274,7 +233,7 @@ namespace OpenUtau.Core.Ustx {
 
         public void BeforeSave() {
             singer = Singer?.Id;
-            phonemizer = Phonemizer.Id;
+            phonemizer = Phonemizer.GetType().FullName;
             if (Singer != null && Singer.Found && VoiceColorExp != null && VoiceColorExp.options.Length > 0) {
                 VoiceColorNames = VoiceColorExp.options.ToArray();
             } else {
@@ -310,17 +269,9 @@ namespace OpenUtau.Core.Ustx {
                 }
             }
             TrackNo = project.tracks.IndexOf(this);
-        }
-
-        /// <summary>
-        /// Effective mute for playback: explicit Mute, or muted-by-solo when another track is soloed.
-        /// Soloed tracks are never effectively muted.
-        /// </summary>
-        public static bool ComputeMuted(bool solo, bool mute, bool soloTrackExists) {
-            if (solo) {
-                return false;
+            if (!Solo && Mute) {
+                Muted = true;
             }
-            return mute || soloTrackExists;
         }
     }
 }

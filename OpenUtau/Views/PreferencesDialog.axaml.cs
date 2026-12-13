@@ -3,15 +3,12 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using OpenUtau.App.Controls;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Colors;
 using OpenUtau.Core;
-using Avalonia.Input;
 
 namespace OpenUtau.App.Views {
     public partial class PreferencesDialog : Window {
@@ -19,52 +16,6 @@ namespace OpenUtau.App.Views {
 
         public PreferencesDialog() {
             InitializeComponent();
-            Opened += (_, _) => ApplyOverlayScrollbars();
-            ContentScroll.AttachedToVisualTree += (_, _) => ApplyOverlayScrollbars();
-            ShortcutsScroll.AttachedToVisualTree += (_, _) => ApplyOverlayScrollbars();
-            DrawerList.AttachedToVisualTree += (_, _) => ApplyOverlayScrollbars();
-        }
-
-        void ApplyOverlayScrollbars() {
-            ApplyOne(ContentScroll);
-            ApplyOne(ShortcutsScroll);
-            ApplyDrawerListScroll();
-            Dispatcher.UIThread.Post(() => {
-                ApplyOne(ContentScroll);
-                ApplyOne(ShortcutsScroll);
-                ApplyDrawerListScroll();
-            }, DispatcherPriority.Loaded);
-        }
-
-        static void ApplyOne(ScrollViewer? scrollViewer) {
-            if (scrollViewer != null && WorkspaceScrollbarHelper.IsInVisualTree(scrollViewer)) {
-                WorkspaceScrollbarHelper.ApplyScrollViewer(
-                    scrollViewer, WorkspaceScrollbarHelper.UseClassicScrollbars);
-            }
-        }
-
-        void ApplyDrawerListScroll() {
-            if (!WorkspaceScrollbarHelper.IsInVisualTree(DrawerList)) {
-                return;
-            }
-            var drawerScroll = DrawerList.GetVisualDescendants()
-                .OfType<ScrollViewer>()
-                .FirstOrDefault();
-            if (drawerScroll == null) {
-                return;
-            }
-            if (!drawerScroll.Classes.Contains("workspaceScroll")) {
-                drawerScroll.Classes.Add("workspaceScroll");
-            }
-            if (!drawerScroll.Classes.Contains("workspaceDockPanelScroll")) {
-                drawerScroll.Classes.Add("workspaceDockPanelScroll");
-            }
-            if (!drawerScroll.Classes.Contains("tightOverlayInset")) {
-                drawerScroll.Classes.Add("tightOverlayInset");
-            }
-            drawerScroll.AllowAutoHide = false;
-            WorkspaceScrollbarHelper.ApplyScrollViewer(
-                drawerScroll, WorkspaceScrollbarHelper.UseClassicScrollbars);
         }
 
         protected override void OnKeyDown(KeyEventArgs e) {
@@ -96,6 +47,29 @@ namespace OpenUtau.App.Views {
                     e.Handled = true;
                 }
             }
+        }
+
+        // Upstream 0.1.576: right-click a metronome slider to reset it.
+        void OnMetronomeSliderPointerPressed(object? sender, PointerPressedEventArgs e) {
+            if (sender is not Slider slider || viewModel == null) {
+                return;
+            }
+            var point = e.GetCurrentPoint(slider);
+            if (!point.Properties.IsRightButtonPressed) {
+                return;
+            }
+            switch (slider.Tag as string) {
+                case "MetronomeVolume":
+                    viewModel.ResetMetronomeVolume();
+                    break;
+                case "MetronomeHighFrequency":
+                    viewModel.ResetMetronomeHighFrequency();
+                    break;
+                case "MetronomeLowFrequency":
+                    viewModel.ResetMetronomeLowFrequency();
+                    break;
+            }
+            e.Handled = true;
         }
 
         void OpenSingersFolder(object sender, RoutedEventArgs e) {

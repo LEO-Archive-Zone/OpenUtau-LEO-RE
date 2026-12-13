@@ -12,14 +12,11 @@ namespace OpenUtau.Core.Ustx {
         [YamlIgnore] public UExpressionDescriptor descriptor;
         public List<int> xs = new List<int>();
         public List<int> ys = new List<int>();
-        /// <summary>
-        /// Tick positions that break linear interpolation. Sample returns CustomDefaultValue
-        /// across a break (same as an unedited gap). Used when RMB-erasing curve regions.
-        /// </summary>
-        public List<int> breaks = new List<int>();
         [YamlIgnore] public List<int> realXs = new List<int>();
         [YamlIgnore] public List<int> realYs = new List<int>();
         public string abbr;
+        /// <summary>Dots of the Point tool. Null without. Read them through <see cref="CurveDots.Resolve"/>.</summary>
+        public List<CurveDot>? dots;
 
         [YamlIgnore] public bool IsEmpty => xs.Count == 0 || ys.All(y => y == 0);
 
@@ -39,8 +36,16 @@ namespace OpenUtau.Core.Ustx {
             return new UCurve(descriptor) {
                 xs = xs.ToList(),
                 ys = ys.ToList(),
-                breaks = breaks?.ToList() ?? new List<int>(),
+                dots = dots?.ToList(),
             };
+        }
+
+        /// <summary>Moves the whole curve in time.</summary>
+        public void Shift(int deltaX) {
+            for (int i = 0; i < xs.Count; i++) {
+                xs[i] += deltaX;
+            }
+            dots = dots?.Select(dot => dot.With(x: dot.x + deltaX)).ToList();
         }
 
         public bool IsEmptyBetween(int x0, int x1, int defaultValue) {
@@ -61,34 +66,15 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public int Sample(int x) {
-            return Sample(x, descriptor != null ? (int)descriptor.CustomDefaultValue : 0);
-        }
-
-        public int Sample(int x, int emptyValue) {
             int idx = xs.BinarySearch(x);
             if (idx >= 0) {
                 return ys[idx];
             }
             idx = ~idx;
             if (idx > 0 && idx < xs.Count) {
-                if (HasBreakBetween(xs[idx - 1], xs[idx])) {
-                    return emptyValue;
-                }
                 return (int)Math.Round(MusicMath.Linear(xs[idx - 1], xs[idx], ys[idx - 1], ys[idx], x));
             }
-            return emptyValue;
-        }
-
-        public bool HasBreakBetween(int x0, int x1) {
-            if (breaks == null || breaks.Count == 0 || x0 >= x1) {
-                return false;
-            }
-            // A break at tick t severs interpolation for any open interval covering t.
-            int lo = breaks.BinarySearch(x0 + 1);
-            if (lo < 0) {
-                lo = ~lo;
-            }
-            return lo < breaks.Count && breaks[lo] < x1;
+            return (int)descriptor.CustomDefaultValue;
         }
 
         private void Insert(int x, int y) {
@@ -103,113 +89,24 @@ namespace OpenUtau.Core.Ustx {
         }
 
         public void Set(int x, int y, int lastX, int lastY) {
-            int empty = descriptor != null ? (int)descriptor.CustomDefaultValue : 0;
-            Set(x, y, lastX, lastY, empty);
-        }
-
-        /// <summary>
-        /// Same stroke algorithm as upstream OpenUtau <c>UCurve.Set</c>, with
-        /// <paramref name="emptyValue"/> for track/custom defaults and clearing
-        /// erase-breaks under the painted segment.
-        /// </summary>
-        public void Set(int x, int y, int lastX, int lastY, int emptyValue) {
             x = (int)Math.Round((float)x / interval) * interval;
             lastX = (int)Math.Round((float)lastX / interval) * interval;
-            int minSeg = Math.Min(x, lastX);
-            int maxSeg = Math.Max(x, lastX);
-            RemoveBreaksBetween(minSeg, maxSeg);
             if (x == lastX) {
-                int leftY = Sample(x - interval, emptyValue);
-                int rightY = Sample(x + interval, emptyValue);
+                int leftY = Sample(x - interval);
+                int rightY = Sample(x + interval);
                 Insert(x - interval, leftY);
                 Insert(x, y);
                 Insert(x + interval, rightY);
             } else if (x < lastX) {
-                int leftY = Sample(x - interval, emptyValue);
+                int leftY = Sample(x - interval);
                 DeleteBetweenExclusive(x, lastX);
                 Insert(x - interval, leftY);
                 Insert(x, y);
             } else {
-                int rightY = Sample(x + interval, emptyValue);
+                int rightY = Sample(x + interval);
                 DeleteBetweenExclusive(lastX, x);
                 Insert(x, y);
                 Insert(x + interval, rightY);
-            }
-        }
-
-        /// <summary>
-        /// Remove authored points in [x, lastX] so that range samples as empty
-        /// (Sample → emptyValue), without writing default values into the curve.
-        /// Re-anchors neighbors so a flat plateau is not wiped outside the drag.
-        /// </summary>
-        public void Erase(int x, int lastX) {
-            int empty = descriptor != null ? (int)descriptor.CustomDefaultValue : 0;
-            Erase(x, lastX, empty);
-        }
-
-        public void Erase(int x, int lastX, int emptyValue) {
-            x = (int)Math.Round((float)x / interval) * interval;
-            lastX = (int)Math.Round((float)lastX / interval) * interval;
-            if (x > lastX) {
-                (x, lastX) = (lastX, x);
-            }
-            // Capture values just outside the erased range before deleting points.
-            bool keepLeft = xs.Count > 0 && xs[0] < x;
-            bool keepRight = xs.Count > 0 && xs[xs.Count - 1] > lastX;
-            int leftAnchorX = x - interval;
-            int rightAnchorX = lastX + interval;
-            int leftY = keepLeft ? Sample(leftAnchorX, emptyValue) : emptyValue;
-            int rightY = keepRight ? Sample(rightAnchorX, emptyValue) : emptyValue;
-
-            DeleteBetweenInclusive(x, lastX);
-            if (xs.Count == 0) {
-                breaks?.Clear();
-                return;
-            }
-
-            // Re-anchor so Sample left/right of the hole keeps prior shape.
-            // Breaks only apply when both sides remain (a hole in the middle).
-            if (keepLeft) {
-                Insert(leftAnchorX, leftY);
-            }
-            if (keepRight) {
-                Insert(rightAnchorX, rightY);
-            }
-            if (keepLeft && keepRight) {
-                AddBreak(x);
-                if (lastX != x) {
-                    AddBreak(lastX);
-                }
-            } else {
-                // Truncating one end: drop breaks that fell inside the deleted range.
-                RemoveBreaksBetween(x, lastX);
-            }
-        }
-
-        private void AddBreak(int x) {
-            if (breaks == null) {
-                breaks = new List<int>();
-            }
-            int idx = breaks.BinarySearch(x);
-            if (idx < 0) {
-                breaks.Insert(~idx, x);
-            }
-        }
-
-        private void RemoveBreaksBetween(int x0, int x1) {
-            if (breaks == null || breaks.Count == 0 || x0 > x1) {
-                return;
-            }
-            int li = breaks.BinarySearch(x0);
-            if (li < 0) {
-                li = ~li;
-            }
-            int ri = breaks.BinarySearch(x1);
-            if (ri < 0) {
-                ri = ~ri - 1;
-            }
-            if (ri >= li) {
-                breaks.RemoveRange(li, ri - li + 1);
             }
         }
 
@@ -231,47 +128,16 @@ namespace OpenUtau.Core.Ustx {
                 ys.RemoveRange(li, ri - li + 1);
             }
         }
-
-        private void DeleteBetweenInclusive(int x1, int x2) {
-            int li = xs.BinarySearch(x1);
-            if (li < 0) {
-                li = ~li;
-            }
-            int ri = xs.BinarySearch(x2);
-            if (ri < 0) {
-                ri = ~ri - 1;
-            }
-            if (ri >= li) {
-                xs.RemoveRange(li, ri - li + 1);
-                ys.RemoveRange(li, ri - li + 1);
-            }
-        }
         public void Simplify() {
             if (xs == null || xs.Count < 3) {
                 return;
             }
-            var anchors = new SortedSet<int> { 0, xs.Count - 1 };
-            // Keep endpoints that bound an erase-break so Simplify cannot reopen the hole.
-            if (breaks != null) {
-                foreach (int b in breaks) {
-                    int pos = xs.BinarySearch(b);
-                    int left = pos >= 0 ? pos - 1 : ~pos - 1;
-                    int right = pos >= 0 ? pos + 1 : ~pos;
-                    if (left >= 0) {
-                        anchors.Add(left);
-                    }
-                    if (right < xs.Count) {
-                        anchors.Add(right);
-                    }
-                }
-            }
+            int first = 0;
+            int last = xs.Count - 1;
+            var toKeep = new List<int>() { first, last };
             double tolerance = Math.Min(5, (descriptor.max - descriptor.min) * 0.005);
-            var toKeep = new List<int>(anchors);
-            var segments = anchors.ToList();
-            for (int i = 0; i < segments.Count - 1; i++) {
-                Simplify(segments[i], segments[i + 1], tolerance, toKeep);
-            }
-            toKeep = toKeep.Distinct().OrderBy(i => i).ToList();
+            Simplify(first, last, tolerance, toKeep);
+            toKeep.Sort();
             var newXs = new List<int>();
             var newYs = new List<int>();
             foreach (int index in toKeep) {
@@ -320,11 +186,10 @@ namespace OpenUtau.Core.Ustx {
                         zipped.Sort((a, b) => a.x.CompareTo(b.x));
                         existing.xs = zipped.Select(z => z.x).ToList();
                         existing.ys = zipped.Select(z => z.y).ToList();
-                        existing.breaks = (existing.breaks ?? new List<int>())
-                            .Concat(curve.breaks ?? Enumerable.Empty<int>())
-                            .Distinct()
-                            .OrderBy(b => b)
-                            .ToList();
+                        if (curve.dots != null) {
+                            existing.dots = (existing.dots ?? new List<CurveDot>())
+                                .Concat(curve.dots).OrderBy(dot => dot.x).ToList();
+                        }
                     }
                 }
             }
@@ -391,6 +256,214 @@ namespace OpenUtau.Core.Ustx {
             return (newXs.ToArray(), newYs.ToArray());
         }
 
+        /// <summary>
+        /// <see cref="ReplaceRange"/> for many ranges at once. They must not overlap.
+        /// </summary>
+        public static (int[] xs, int[] ys) ReplaceRanges(
+            IReadOnlyList<int> xs,
+            IReadOnlyList<int> ys,
+            IReadOnlyList<(int start, int stop, IReadOnlyList<(int x, int y)> points)> ranges,
+            UExpressionDescriptor descriptor) {
+            if (ranges.Count == 0) {
+                return (xs.ToArray(), ys.ToArray());
+            }
+            var baseCurve = new UCurve(descriptor) { xs = xs.ToList(), ys = ys.ToList() };
+            var covered = new List<(int start, int stop)>();
+            foreach (var (start, stop) in ranges.Select(r => (r.start, r.stop)).OrderBy(r => r.start)) {
+                if (covered.Count > 0 && start <= covered[^1].stop) {
+                    covered[^1] = (covered[^1].start, Math.Max(covered[^1].stop, stop));
+                } else {
+                    covered.Add((start, stop));
+                }
+            }
+            bool IsCovered(int x) {
+                int lo = 0, hi = covered.Count - 1;
+                while (lo <= hi) {
+                    int mid = (lo + hi) / 2;
+                    if (covered[mid].stop < x) {
+                        lo = mid + 1;
+                    } else if (x < covered[mid].start) {
+                        hi = mid - 1;
+                    } else {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            var anchors = new List<(int x, int y)>();
+            void Anchor(int x) {
+                if (!IsCovered(x)) {
+                    anchors.Add((x, baseCurve.Sample(x)));
+                }
+            }
+            foreach (var (start, stop) in covered) {
+                Anchor(start - interval);
+                Anchor(stop + interval);
+            }
+            // The curve is at its default value before its first and after its last point. Keep it flat.
+            if (xs.Count > 0 && covered[0].start < xs[0]) {
+                Anchor(xs[0] - 1);
+            }
+            if (xs.Count > 0 && xs[^1] < covered[^1].stop) {
+                Anchor(xs[^1] + 1);
+            }
+            anchors.Sort();
+            // Both are in order now: anchors and the new points, and the old points between them.
+            var added = new List<(int x, int y)>();
+            int nextAnchor = 0;
+            foreach (var range in ranges.OrderBy(r => r.start)) {
+                while (nextAnchor < anchors.Count && anchors[nextAnchor].x < range.start) {
+                    added.Add(anchors[nextAnchor++]);
+                }
+                foreach (var (x, y) in range.points) {
+                    added.Add((x, (int)Math.Clamp(y, descriptor.min, descriptor.max)));
+                }
+            }
+            added.AddRange(anchors.Skip(nextAnchor));
+            var newXs = new List<int>(xs.Count + added.Count);
+            var newYs = new List<int>(xs.Count + added.Count);
+            void Add(int x, int y) {
+                if (newXs.Count > 0 && newXs[^1] == x) {
+                    newYs[^1] = y;
+                } else {
+                    newXs.Add(x);
+                    newYs.Add(y);
+                }
+            }
+            int old = 0;
+            int hidden = 0;
+            void AddOld(int until) {
+                for (; old < xs.Count && xs[old] < until; old++) {
+                    while (hidden < covered.Count && covered[hidden].stop < xs[old]) {
+                        hidden++;
+                    }
+                    if (hidden == covered.Count || xs[old] < covered[hidden].start) {
+                        Add(xs[old], ys[old]);
+                    }
+                }
+            }
+            foreach (var (x, y) in added) {
+                AddOld(x);
+                Add(x, y);
+            }
+            AddOld(int.MaxValue);
+            return (newXs.ToArray(), newYs.ToArray());
+        }
+
+        /// <summary>
+        /// How far points (the selected range, sorted, first and last are its ends) can move to the left.
+        /// Only edited points have to stay inside the part, the plain line before them can leave it.
+        /// </summary>
+        public static int ClampMove(IReadOnlyList<(int x, int y)> points, int deltaX) {
+            int firstEdited = points.Count > 2 ? points[1].x : points[0].x;
+            return Math.Max(deltaX, -Math.Max(0, firstEdited));
+        }
+
+        /// <summary>
+        /// Returns a copy of the points with the selected range moved by (deltaX, deltaY).
+        /// A straight line fills the place it leaves, or the original stays there with <paramref name="copy"/>.
+        /// The input lists are not modified.
+        /// </summary>
+        public static (int[] xs, int[] ys) MoveRange(
+            IReadOnlyList<int> xs,
+            IReadOnlyList<int> ys,
+            IReadOnlyList<(int x, int y)> points,
+            int deltaX,
+            int deltaY,
+            bool copy,
+            UExpressionDescriptor descriptor) {
+            deltaX = ClampMove(points, deltaX);
+            if (deltaX == 0 && deltaY == 0) {
+                return (xs.ToArray(), ys.ToArray());
+            }
+            var moved = points
+                .Select(p => (x: p.x + deltaX, y: (int)Math.Clamp(p.y + deltaY, descriptor.min, descriptor.max)))
+                .ToList();
+            int inside = moved.FindIndex(p => p.x >= 0);
+            if (inside > 0) {
+                var (x0, y0) = moved[inside - 1];
+                var (x1, y1) = moved[inside];
+                moved.RemoveRange(0, inside);
+                if (x1 > 0) {
+                    moved.Insert(0, (0, (int)Math.Round(MusicMath.Linear(x0, x1, y0, y1, 0))));
+                }
+            }
+            IReadOnlyList<int> baseXs = xs;
+            IReadOnlyList<int> baseYs = ys;
+            if (!copy) {
+                (baseXs, baseYs) = ReplaceRange(
+                    xs, ys, points[0].x, points[points.Count - 1].x, Array.Empty<(int x, int y)>(), descriptor);
+            }
+            return ReplaceRange(baseXs, baseYs, moved[0].x, moved[moved.Count - 1].x, moved, descriptor);
+        }
+
+        /// <summary>
+        /// Returns a copy of the points, smoothened by a soft round brush. Null when it changes nothing.
+        /// </summary>
+        /// <param name="radius">Reach of the brush in ticks.</param>
+        /// <param name="kernel">Distance in ticks over which values are averaged.</param>
+        public static (int[] xs, int[] ys)? Smoothen(
+            IReadOnlyList<int> xs,
+            IReadOnlyList<int> ys,
+            int center,
+            int radius,
+            int kernel,
+            UExpressionDescriptor descriptor) {
+            var curve = new UCurve(descriptor) { xs = xs.ToList(), ys = ys.ToList() };
+            int kernelSteps = Math.Max(1, kernel / interval);
+            int first = Math.Max(0, (center - radius + interval - 1) / interval * interval);
+            var points = new List<(int x, int y)>();
+            bool changed = false;
+            for (int x = first; x <= center + radius; x += interval) {
+                double total = 0;
+                for (int i = -kernelSteps; i <= kernelSteps; i++) {
+                    total += curve.Sample(x + i * interval);
+                }
+                int old = curve.Sample(x);
+                double weight = 0.5 + 0.5 * Math.Cos(Math.PI * (x - center) / (double)radius);
+                int y = (int)Math.Round(old + (total / (2 * kernelSteps + 1) - old) * weight);
+                changed |= y != old;
+                points.Add((x, y));
+            }
+            if (!changed) {
+                return null;
+            }
+            return ReplaceRange(xs, ys, points[0].x, points[points.Count - 1].x, points, descriptor);
+        }
+
+        /// <summary>An S from (x0, y0) to (x1, y1). Strength 1 is a straight line.</summary>
+        public static List<(int x, int y)> SCurve(int x0, int y0, int x1, int y1, double strength) {
+            return Shape(x0, y0, x1, y1, (x, t) => y0 + (y1 - y0) * SCurveRatio(t, strength));
+        }
+
+        /// <summary>A sine wave around the line from (x0, y0) to (x1, y1), fading in and out at its ends.</summary>
+        public static List<(int x, int y)> SineWave(int x0, int y0, int x1, int y1, double waveLength, double amplitude) {
+            return Shape(x0, y0, x1, y1, (x, t) =>
+                y0 + (y1 - y0) * t + amplitude * SineRatio(x - x0, x1 - x0, waveLength));
+        }
+
+        public static double SCurveRatio(double t, double strength) {
+            double a = Math.Pow(t, strength);
+            double b = Math.Pow(1 - t, strength);
+            return a / (a + b);
+        }
+
+        /// <summary>-1 to 1 at <paramref name="x"/> ticks into a wave of <paramref name="length"/> ticks.</summary>
+        public static double SineRatio(double x, double length, double waveLength) {
+            double fade = Math.Max(interval, Math.Min(length * 0.1, waveLength));
+            double envelope = Math.Min(Math.Clamp(x / fade, 0, 1), Math.Clamp((length - x) / fade, 0, 1));
+            return Math.Sin(2 * Math.PI * x / waveLength) * envelope;
+        }
+
+        private static List<(int x, int y)> Shape(int x0, int y0, int x1, int y1, Func<int, double, double> value) {
+            var points = new List<(int x, int y)>();
+            for (int x = x0; x < x1; x += interval) {
+                points.Add((x, (int)Math.Round(value(x, (x - x0) / (double)(x1 - x0)))));
+            }
+            points.Add((x1, y1));
+            return points;
+        }
+
         private static void InsertSorted(List<int> xs, List<int> ys, int x, int y) {
             int idx = xs.BinarySearch(x);
             if (idx >= 0) {
@@ -434,6 +507,16 @@ namespace OpenUtau.Core.Ustx {
         public void GetWholeCurveAndSelection(string abbr, UCurve? curve, out List<int> wholeXs, out List<int> wholeYs) {
             wholeXs = new List<int>();
             wholeYs = new List<int>();
+            GetWholeCurveAndSelection(abbr, curve, wholeXs, wholeYs);
+        }
+
+        /// <summary>
+        /// Same as the other overload, but fills the given lists (cleared first), so a caller that
+        /// draws every frame can keep reusing two lists instead of copying the curve into new ones.
+        /// </summary>
+        public void GetWholeCurveAndSelection(string abbr, UCurve? curve, List<int> wholeXs, List<int> wholeYs) {
+            wholeXs.Clear();
+            wholeYs.Clear();
             if (curve != null) {
                 wholeXs.AddRange(curve.xs);
                 wholeYs.AddRange(curve.ys);

@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "Arată previzualizarea traseului camerei",
   "prefs.playback.pitchfollow.threshold": "Prag de semiton",
   "prefs.playback.pitchfollow.verticalposition": "Poziția verticală a notei",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger Pitch Local Retaking",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "Show acustic F0 patch preview on piano roll",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "Interpolare F0 pentru consoane nevoce DiffSinger (experimental)",
   "prefs.shortcut.search.watermark": "Caută după nume sau tastă...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Deschide Singer Hub",
   "workspace.panel.close": "Închide panel",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "Randare",
   "workspace.panel.view": "Vizualizare",
-  "workspace.tracks": "Piste",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "Piste"
 }

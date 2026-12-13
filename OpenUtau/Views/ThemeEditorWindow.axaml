@@ -4,6 +4,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="clr-namespace:OpenUtau.App.Views"
         mc:Ignorable="d" MinWidth="360" Width="360" Height="640"
+        xmlns:vm="using:OpenUtau.App.ViewModels"
+        x:DataType="vm:ThemeEditorViewModel"
         x:Class="OpenUtau.App.Views.ThemeEditorWindow" WindowStartupLocation="CenterOwner"
         Icon="/Assets/open-utau.ico"
         Title="{DynamicResource themeeditor.title}"

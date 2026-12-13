@@ -1,33 +1,9 @@
+using System.Collections.Generic;
 using System.Linq;
-using OpenUtau.Core.Editing;
 using Xunit;
 
 namespace OpenUtau.Core.DiffSinger {
     public class LoadRenderedPitchTest {
-        [Fact]
-        public void SpConflicts_NullNeighborsDoNotBlock() {
-            Assert.False(LoadRenderedPitch.SpTickConflictsWithNeighbor(
-                100, inHeadSp: true, phrase: null!, prevPhrase: null, nextPhrase: null, partPosition: 0));
-            Assert.False(LoadRenderedPitch.SpTickConflictsWithNeighbor(
-                100, inHeadSp: false, phrase: null!, prevPhrase: null, nextPhrase: null, partPosition: 0));
-        }
-
-        [Fact]
-        public void PitchSpDisplayMs_IsFifty() {
-            Assert.Equal(50, LoadRenderedPitch.PitchSpDisplayMs);
-        }
-
-        [Fact]
-        public void TryIntersectMid_SplitsOverlapAtCenter() {
-            Assert.True(LoadRenderedPitch.TryIntersectMid(0, 100, 50, 150, out int mid));
-            Assert.Equal(75, mid); // overlap [50,100) → mid 75
-        }
-
-        [Fact]
-        public void TryIntersectMid_NoOverlapReturnsFalse() {
-            Assert.False(LoadRenderedPitch.TryIntersectMid(0, 40, 50, 90, out _));
-        }
-
         [Fact]
         public void GetRetakeFrameRanges_NullMaskReturnsFullRange() {
             var ranges = DiffSingerRetake.GetRetakeFrameRanges(null, 5).ToArray();
@@ -59,6 +35,63 @@ namespace OpenUtau.Core.DiffSinger {
                 new[] { false, false, false }, 3).ToArray();
 
             Assert.Empty(ranges);
+        }
+
+        [Fact]
+        public void PaddedVoicedMask_MarksOnlyRealPhonemes() {
+            // head SP, "a" (2 frames), "i" (1 frame), tail SP
+            var segments = new List<(string, double, int)> {
+                ("SP", 0, -1), ("a", 0, 0), ("i", 0, 1), ("SP", 0, -1),
+            };
+            var durations = new[] { 2, 3, 2, 2 };
+
+            var mask = DiffSingerUtils.PaddedVoicedMask(segments, durations);
+
+            Assert.Equal(
+                new[] { false, false, true, true, true, true, true, false, false },
+                mask);
+        }
+
+        [Fact]
+        public void PaddedVoicedMask_MarksInterPhonemeGapAsUnvoiced() {
+            // Merged phrase: head SP, "a", gap SP, "i", tail SP.
+            var segments = new List<(string, double, int)> {
+                ("SP", 0, -1), ("a", 0, 0), ("SP", 0, -1), ("i", 0, 1), ("SP", 0, -1),
+            };
+            var durations = new[] { 2, 4, 3, 4, 2 };
+
+            var mask = DiffSingerUtils.PaddedVoicedMask(segments, durations);
+
+            // Frames 6..8 are the inter-phoneme gap and must not be voiced.
+            Assert.Equal(
+                new[] {
+                    false, false,
+                    true, true, true, true,
+                    false, false, false,
+                    true, true, true, true,
+                    false, false,
+                },
+                mask);
+        }
+
+        [Fact]
+        public void PaddedVoicedMask_ZeroDurationSegmentsAreDropped() {
+            var segments = new List<(string, double, int)> {
+                ("SP", 0, -1), ("a", 0, 0), ("SP", 0, -1),
+            };
+            var durations = new[] { 2, 3, 0 };
+
+            var mask = DiffSingerUtils.PaddedVoicedMask(segments, durations);
+
+            Assert.Equal(new[] { false, false, true, true, true }, mask);
+        }
+
+        [Fact]
+        public void PaddedVoicedMask_EmptyDurationsReturnsEmptyMask() {
+            var mask = DiffSingerUtils.PaddedVoicedMask(
+                new List<(string, double, int)>(), new int[0]);
+
+            Assert.Empty(mask);
         }
     }
 }

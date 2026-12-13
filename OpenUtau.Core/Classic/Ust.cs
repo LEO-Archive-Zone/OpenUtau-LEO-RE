@@ -8,7 +8,6 @@ using OpenUtau.Classic.Flags;
 using OpenUtau.Core;
 using OpenUtau.Core.Format;
 using OpenUtau.Core.Ustx;
-using OpenUtau.Core.Util;
 using SharpCompress;
 
 namespace OpenUtau.Classic {
@@ -43,6 +42,9 @@ namespace OpenUtau.Classic {
                 var track = p.tracks[0];
                 var part = p.parts[0];
                 track.TrackNo = project.tracks.Count;
+                // Each file was read into its own project, so every track got the first color.
+                // Give the merged tracks the next colors in turn.
+                track.TrackColor = OpenUtau.Core.Util.Preferences.ResolveDefaultTrackColor(track.TrackNo);
                 part.trackNo = track.TrackNo;
                 project.tracks.Add(track);
                 project.parts.Add(part);
@@ -99,9 +101,12 @@ namespace OpenUtau.Classic {
             var lastNotePos = 0;
             var lastNoteEnd = 0;
             var settingsBlock = blocks.FirstOrDefault(b => b.header == "[#SETTING]");
+            bool mode2 = false;
             if (settingsBlock != null) {
                 ParseSetting(project, settingsBlock.lines);
+                mode2 = settingsBlock.lines.Any(l => l.line.Replace(" ", "").Equals("Mode2=True", StringComparison.OrdinalIgnoreCase));
             }
+            var bends = new List<(UNote note, UstNote ustNote)>();
             bool shouldFixTempo = project.tempos[0].bpm <= 0 || project.tempos[0].bpm > 1000; // Need to fix tempo=500k error or not.
             foreach (var block in blocks) {
                 var header = block.header;
@@ -117,11 +122,14 @@ namespace OpenUtau.Classic {
                         default:
                             if (int.TryParse(header.Substring(2, header.Length - 3), out var noteIndex)) {
                                 var note = project.CreateNote();
-                                ParseNote(project, note, lastNotePos, lastNoteEnd, block.lines, out var noteTempo);
+                                var ustNote = ParseNote(project, note, lastNotePos, lastNoteEnd, block.lines, out var noteTempo);
                                 lastNotePos = note.position;
                                 lastNoteEnd = note.End;
                                 if (note.lyric.ToLowerInvariant() != "r") {
                                     part.notes.Add(note);
+                                    if (!mode2 && !ustNote.hasPitchPoints && ustNote.pitchBend != null) {
+                                        bends.Add((note, ustNote));
+                                    }
                                 }
                                 if (noteTempo != null) {
                                     if (shouldFixTempo) {
@@ -141,6 +149,64 @@ namespace OpenUtau.Classic {
                 }
             }
             SnapPitchPoints(part);
+            AddPitchBends(project, part, bends);
+        }
+
+        /// <summary>
+        /// Mode 1 pitch of old UTAU versions: the whole pitch is drawn, slides included. It becomes the PITD curve,
+        /// and the notes don't slide on their own.
+        /// </summary>
+        private static void AddPitchBends(UProject project, UVoicePart part, List<(UNote note, UstNote ustNote)> bends) {
+            const int interval = UCurve.interval;
+            var values = new List<(int x, int y)>();
+            foreach (var (note, ustNote) in bends) {
+                note.pitch = new UPitch { snapFirst = false };
+                note.pitch.AddPoint(new PitchPoint(0, 0));
+                note.pitch.AddPoint(new PitchPoint(1, 0));
+                var tempo = project.tempos.LastOrDefault(t => t.position <= note.position) ?? project.tempos[0];
+                int start = note.position + (int)Math.Round(MusicMath.TempoMsToTick(tempo.bpm, ustNote.pitchBendStartMs) / interval) * interval;
+                var previous = part.notes.LastOrDefault(n => n.position < note.position);
+                // This note's slide replaces the end of the one before.
+                while (values.Count > 0 && values[^1].x >= start) {
+                    values.RemoveAt(values.Count - 1);
+                }
+                for (int i = 0; i < ustNote.pitchBend.Length; i++) {
+                    int x = start + i * interval;
+                    if (x < 0) {
+                        continue;
+                    }
+                    if (x >= note.End) {
+                        break;
+                    }
+                    // The end of the note before: the curve counts from that note's tone.
+                    int toneShift = previous != null && x < previous.End ? note.tone - previous.tone : 0;
+                    values.Add((x, (int)Math.Round(ustNote.pitchBend[i]) + toneShift * 100));
+                }
+            }
+            if (values.All(v => v.y == 0)) {
+                return;
+            }
+            var descriptor = project.expressions[Ustx.PITD];
+            var curve = new UCurve(descriptor);
+            void Add(int x, int y) {
+                curve.xs.Add(x);
+                curve.ys.Add((int)Math.Clamp(y, descriptor.min, descriptor.max));
+            }
+            int last = int.MinValue;
+            foreach (var (x, y) in values) {
+                if (last == int.MinValue || x - last > 2 * interval) {
+                    if (last != int.MinValue) {
+                        Add(last + interval, 0);
+                    }
+                    if (x >= interval) {
+                        Add(x - interval, 0);
+                    }
+                }
+                Add(x, y);
+                last = x;
+            }
+            Add(last + interval, 0);
+            part.curves.Add(curve);
         }
 
         private static void SnapPitchPoints(UVoicePart part) {
@@ -199,7 +265,7 @@ namespace OpenUtau.Classic {
             }
         }
 
-        private static void ParseNote(UProject project, UNote note, int lastNotePos, int lastNoteEnd, List<IniLine> iniLines, out float? noteTempo) {
+        private static UstNote ParseNote(UProject project, UNote note, int lastNotePos, int lastNoteEnd, List<IniLine> iniLines, out float? noteTempo) {
             var ustNote = new UstNote {
                 lyric = note.lyric,
                 position = note.position,
@@ -234,6 +300,7 @@ namespace OpenUtau.Classic {
             if (ustNote.vibrato != null) {
                 note.vibrato = ustNote.vibrato;
             }
+            return ustNote;
         }
 
         private static void SetFlags(UProject project, UNote note, string flags) {
@@ -270,9 +337,7 @@ namespace OpenUtau.Classic {
 
         private static void SetExpression(UProject project, UNote note, string abbr, float value) {
             var track = project.tracks.First();
-            if (track.TryGetExpDescriptor(project, abbr, out _) &&
-                !ExpressionDefaultResolver.ApproximatelyEqual(
-                    ExpressionDefaultResolver.GetEffectiveDefault(project, track, abbr), value)) {
+            if (track.TryGetExpDescriptor(project, abbr, out var descriptor) && descriptor.CustomDefaultValue != value) {
                 note.SetExpression(project, track, abbr, new float?[] { value });
             }
         }

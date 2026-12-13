@@ -89,7 +89,7 @@ namespace OpenUtau.Classic {
                 lock (cacheLock) {
                     if (File.Exists(wavPath)) {
                         using (var waveStream = Wave.OpenFile(wavPath)) {
-                            result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                            result.samples = Wave.GetMonoSamples(waveStream);
                         }
                     }
                 }
@@ -218,7 +218,7 @@ namespace OpenUtau.Classic {
             }
             for (int i = 0; i < length; i++) {
                 double posMs = phrase.positionMs - phrase.leadingMs + i * frameMs;
-                int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.pitchLeading);
+                int ticks = phrase.timeAxis.MsPosToTickPos(posMs) - (phrase.position - phrase.leading);
                 int index = Math.Max(0, (int)((double)ticks / interval));
                 if (index < curve.Length) {
                     result[i] = convert(curve[index]);
@@ -238,7 +238,7 @@ namespace OpenUtau.Classic {
                     if (waveStream == null) {
                         continue;
                     }
-                    float[] samples = Wave.GetSamples(waveStream!.ToSampleProvider().ToMono(1, 0));
+                    float[] samples = Wave.GetMonoSamples(waveStream!);
                     int offset = (int)(item.offset / 1000 * 44100);
                     int cutoff = (int)(item.cutoff / 1000 * 44100);
                     int length = cutoff >= 0 ? (samples.Length - offset - cutoff) : -cutoff;

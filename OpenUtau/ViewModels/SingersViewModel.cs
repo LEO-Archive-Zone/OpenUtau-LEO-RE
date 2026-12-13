@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reactive;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,18 +15,13 @@ using OpenUtau.Classic;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using Serilog;
 
 namespace OpenUtau.App.ViewModels {
     public partial class SingersViewModel : ViewModelBase {
         public IEnumerable<USinger> Singers => SingerManager.Inst.SingerGroups.Values.SelectMany(l => l);
-
-        [Reactive] public partial string SingerSearchText { get; set; } = string.Empty;
-
-        public static bool MatchesSearch(USinger singer, string? query) =>
-            SingerTileViewModel.Matches(SingerTileViewModel.BuildSearchTerms(singer), query?.Trim() ?? string.Empty);
         [Reactive] public partial USinger? Singer { get; set; }
         [Reactive] public partial Bitmap? Avatar { get; set; }
         [Reactive] public partial string? Info { get; set; }
@@ -72,7 +66,7 @@ namespace OpenUtau.App.ViewModels {
                 Singer = Singers.FirstOrDefault();
             }
             this.WhenAnyValue(vm => vm.Singer)
-                .WhereNotNull()
+                .OfType<USinger>()
                 .Subscribe(singer => {
                     if (LoadingWindow.IsLoading()) {
                         try {
@@ -140,7 +134,7 @@ namespace OpenUtau.App.ViewModels {
                             .OrderBy(factory => factory.tag)
                             .ThenBy(factory => factory.name)
                             .Select(factory =>
-                            new MenuItemViewModel(singer.DefaultPhonemizer == factory.Id) {
+                            new MenuItemViewModel(singer.DefaultPhonemizer == factory.type.FullName) {
                                 Header = factory.ToString(),
                                 Command = setDefaultPhonemizerCommand,
                                 CommandParameter = factory,
@@ -219,7 +213,7 @@ namespace OpenUtau.App.ViewModels {
                 return;
             }
             try {
-                ModifyConfig(Singer, config => config.DefaultPhonemizer = factory.Id ?? string.Empty);
+                ModifyConfig(Singer, config => config.DefaultPhonemizer = factory.type.FullName ?? string.Empty);
             } catch (Exception e) {
                 var customEx = new MessageCustomizableException("Failed to save singer config", "<translate:errors.failed.savesingerconfig>", e);
                 DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
@@ -236,11 +230,6 @@ namespace OpenUtau.App.ViewModels {
                 var customEx = new MessageCustomizableException("Failed to save singer config", "<translate:errors.failed.savesingerconfig>", e);
                 DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
             }
-        }
-
-        private void ModifyConfig(USinger singer, Action<VoicebankConfig> modify) {
-            WriteConfig(singer, modify);
-            RefreshSinger();
         }
 
         public static void SetSearchTerms(USinger singer, string text) {
@@ -267,6 +256,11 @@ namespace OpenUtau.App.ViewModels {
                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Distinct()
                 .ToArray();
+        }
+
+        private void ModifyConfig(USinger singer, Action<VoicebankConfig> modify) {
+            WriteConfig(singer, modify);
+            RefreshSinger();
         }
 
         static void WriteConfig(USinger singer, Action<VoicebankConfig> modify) {
@@ -382,9 +376,6 @@ namespace OpenUtau.App.ViewModels {
         // same-named overload makes Avalonia compile an invalid command for it.
         public static void OpenSingerLocation(USinger singer) {
             try {
-                if (singer == null) {
-                    return;
-                }
                 var location = singer.Location;
                 if (File.Exists(location)) {
                     //Vogen voicebank is a singlefile
@@ -576,7 +567,7 @@ namespace OpenUtau.App.ViewModels {
                         string frqFile = VoicebankFiles.GetFrqFile(file);
                         float[]? samples;
                         using (var waveStream = Core.Format.Wave.OpenFile(file)) {
-                            samples = Core.Format.Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                            samples = Core.Format.Wave.GetMonoSamples(waveStream);
                         }
                         if (samples != null) {
                             int f0Method;

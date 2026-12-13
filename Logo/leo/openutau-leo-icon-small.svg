@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+<title>OpenUtau-LEO</title>
+
+<defs>
+  <linearGradient id="sbg" gradientUnits="userSpaceOnUse" x1="94" y1="-4" x2="146" y2="244">
+    <stop offset="0" stop-color="#110B33"/>
+    <stop offset="0.30" stop-color="#2B1866"/>
+    <stop offset="0.52" stop-color="#6A2FA3"/>
+    <stop offset="0.72" stop-color="#B8468F"/>
+    <stop offset="0.88" stop-color="#F0784C"/>
+    <stop offset="1" stop-color="#FF9E58"/>
+  </linearGradient>
+  <linearGradient id="sstem" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="168">
+    <stop offset="0" stop-color="#FFD27C"/>
+    <stop offset="1" stop-color="#FF8A47"/>
+  </linearGradient>
+  <radialGradient id="sglow">
+    <stop offset="0" stop-color="#FFE9A8" stop-opacity="0.75"/>
+    <stop offset="0.35" stop-color="#FFD27C" stop-opacity="0.25"/>
+    <stop offset="1" stop-color="#FFD27C" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="sclip"><rect width="240" height="240" rx="54"/></clipPath>
+</defs>
+<g clip-path="url(#sclip)">
+<rect width="240" height="240" fill="url(#sbg)"/>
+<circle cx="54" cy="58" r="34" fill="url(#sglow)"/>
+<path d="M54,36 Q58.84,53.16 76,58 Q58.84,62.84 54,80 Q49.16,62.84 32,58 Q49.16,53.16 54,36Z" fill="#FFE7A3" opacity="1.0"/>
+<g>
+<path d="M100.81,168h22L154.15,40H132Z" fill="url(#sstem)"/>
+<path d="M177.26,58v2.48a11.26,11.26,0,0,1-22.52,0V40H132V60.85C132,79.33,147.05,94,166,94c18.72,0,34-14.67,34-33.15V53.21Z" fill="#FFFFFF" fill-rule="evenodd"/>
+<path d="M40,158.11A42,42,0,1,0,81.94,116,41.85,41.85,0,0,0,40,158.11Zm62-.11A20,20,0,1,1,81.94,138,20.11,20.11,0,0,1,102,158Z" fill="#FFFFFF" fill-rule="evenodd"/>
+</g></g>
+</svg>

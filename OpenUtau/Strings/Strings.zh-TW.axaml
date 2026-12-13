@@ -4,18 +4,18 @@
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!--<system:String x:Key="button.apply">Apply</system:String>-->
-  <!--<system:String x:Key="button.cancel">Cancel</system:String>-->
-  <!--<system:String x:Key="button.no">No</system:String>-->
-  <!--<system:String x:Key="button.off">Off</system:String>-->
-  <!--<system:String x:Key="button.ok">Ok</system:String>-->
-  <!--<system:String x:Key="button.on">On</system:String>-->
-  <!--<system:String x:Key="button.open">Open</system:String>-->
-  <!--<system:String x:Key="button.remove">Remove</system:String>-->
-  <!--<system:String x:Key="button.reset">Reset</system:String>-->
-  <!--<system:String x:Key="button.save">Save</system:String>-->
-  <!--<system:String x:Key="button.select">Select</system:String>-->
-  <!--<system:String x:Key="button.yes">Yes</system:String>-->
+  <system:String x:Key="button.apply">套用</system:String>
+  <system:String x:Key="button.cancel">取消</system:String>
+  <system:String x:Key="button.no">否</system:String>
+  <system:String x:Key="button.off">關閉</system:String>
+  <system:String x:Key="button.ok">是</system:String>
+  <system:String x:Key="button.on">開啟</system:String>
+  <system:String x:Key="button.open">開啟</system:String>
+  <system:String x:Key="button.remove">移除</system:String>
+  <system:String x:Key="button.reset">重設</system:String>
+  <system:String x:Key="button.save">儲存</system:String>
+  <system:String x:Key="button.select">選取</system:String>
+  <system:String x:Key="button.yes">確定</system:String>
 
   <system:String x:Key="command.batch.lyric">歌詞批次編輯</system:String>
   <system:String x:Key="command.batch.note">音符批次編輯</system:String>
@@ -69,7 +69,6 @@
   <system:String x:Key="context.note.clearcache">清除快取</system:String>
   <system:String x:Key="context.note.copy">複製音符</system:String>
   <system:String x:Key="context.note.delete">刪除音符</system:String>
-  <system:String x:Key="context.note.merge">合併音符</system:String>
   <system:String x:Key="context.note.pasteparameters">選取並貼上參數</system:String>
   <system:String x:Key="context.part.applypitch">套用音高自...</system:String>
   <system:String x:Key="context.part.delete">刪除段落</system:String>
@@ -109,10 +108,10 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="dialogs.exitsave.message">專案包含未儲存的變更。是否要儲存?</system:String>
   <system:String x:Key="dialogs.export.caption">匯出</system:String>
   <system:String x:Key="dialogs.export.savefirst">請先儲存專案</system:String>
-  <!--<system:String x:Key="dialogs.exportds.caption">Export DiffSinger Scripts</system:String>-->
-  <!--<system:String x:Key="dialogs.exportds.curves">Curves</system:String>-->
+  <system:String x:Key="dialogs.exportds.caption">匯出 DiffSinger 指令碼</system:String>
+  <system:String x:Key="dialogs.exportds.curves">曲線</system:String>
   <!--<system:String x:Key="dialogs.exportds.notrendered">Please render all parts before exporting.</system:String>-->
-  <!--<system:String x:Key="dialogs.exportds.pitch">Pitch (f0)</system:String>-->
+  <system:String x:Key="dialogs.exportds.pitch">音高 (f0)</system:String>
   <!--<system:String x:Key="dialogs.exportds.variance">Variance expressions</system:String>-->
   <!--<system:String x:Key="dialogs.exportds.variance.hint">Enable DiffSinger Tensor Cache in Preferences to export variance curves.</system:String>-->
   <system:String x:Key="dialogs.importtracks.caption">匯入音軌</system:String>
@@ -188,6 +187,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="errors.failed.openfile">開啟失敗</system:String>
   <system:String x:Key="errors.failed.openlocation">無法打開位置</system:String>
   <system:String x:Key="errors.failed.opennewerproject">專案比軟體更新！請升級 OpenUtau！</system:String>
+  <!--<system:String x:Key="errors.failed.prerender">Failed to render in the background.</system:String>-->
   <system:String x:Key="errors.failed.render">算繪失敗。</system:String>
   <system:String x:Key="errors.failed.runeditingmacro">執行編輯巨集失敗</system:String>
   <system:String x:Key="errors.failed.save">儲存失敗</system:String>
@@ -200,6 +200,8 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="errors.install.cpp">請嘗試安裝最新的 Visual C++ 可轉散發套件。https://learn.microsoft.com/zh-tw/cpp/windows/latest-supported-vc-redist?view=msvc-170</system:String>
   <system:String x:Key="errors.lyrics.regex">在正則表達式中不允許的字元</system:String>
   <system:String x:Key="errors.lyrics.regexpreview">- 正則表達式錯誤 -</system:String>
+  <!--<system:String x:Key="errors.resampler.failed.message">Resampler failed to create output file(s). Resampler errors like this are often caused by oto.ini configuration issues. Consider generating a singer error report to check for such issues.</system:String>-->
+  <!--<system:String x:Key="errors.toast.details">(Click here for details)</system:String>-->
 
   <system:String x:Key="exesetup.installing">安裝"{0}"...</system:String>
   <system:String x:Key="exesetup.linux">在 Linux 上使用 exe 引擎或 wavtool：
@@ -322,6 +324,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="menu.tools">工具</system:String>
   <system:String x:Key="menu.tools.clearcache">清除快取</system:String>
   <system:String x:Key="menu.tools.debugwindow">除錯視窗</system:String>
+  <!--<system:String x:Key="menu.tools.dependency.install">Install Dependency (.oudep)...</system:String>-->
   <system:String x:Key="menu.tools.fullscreen">全螢幕</system:String>
   <system:String x:Key="menu.tools.layout">版面配置</system:String>
   <system:String x:Key="menu.tools.layout.hsplit11">橫向 1:1</system:String>
@@ -354,12 +357,12 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <!--<system:String x:Key="mixfx.caption">Track Polish</system:String>-->
   <!--<system:String x:Key="mixfx.enabled">Enable on this track</system:String>-->
   <!--<system:String x:Key="mixfx.library">Library</system:String>-->
-  <!--<system:String x:Key="mixfx.library.default">Default</system:String>-->
-  <!--<system:String x:Key="mixfx.library.delete">Delete</system:String>-->
+  <system:String x:Key="mixfx.library.default">預設</system:String>
+  <system:String x:Key="mixfx.library.delete">刪除</system:String>
   <!--<system:String x:Key="mixfx.library.placeholder">Select a saved preset...</system:String>-->
-  <!--<system:String x:Key="mixfx.library.save">Save...</system:String>-->
-  <!--<system:String x:Key="mixfx.preset">Preset</system:String>-->
-  <!--<system:String x:Key="mixfx.recommended">Apply Default Settings</system:String>-->
+  <system:String x:Key="mixfx.library.save">儲存...</system:String>
+  <system:String x:Key="mixfx.preset">預設集</system:String>
+  <system:String x:Key="mixfx.recommended">套用預設設定</system:String>
   <!--<system:String x:Key="mixfx.recommended.tip">Vocal Air + Gentle compression + Small Room</system:String>-->
 
   <system:String x:Key="notedefaults.lyric">歌詞</system:String>
@@ -448,6 +451,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="packages.unknownversion">不明版本</system:String>
   <system:String x:Key="packages.update">升級</system:String>
 
+  <!--<system:String x:Key="phoneme.show.error">Alt + Click to view the full error</system:String>-->
   <system:String x:Key="phoneticassistant.caption">音標助理</system:String>
   <system:String x:Key="phoneticassistant.copy">複製</system:String>
 
@@ -456,6 +460,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="pianoroll.menu.batch.running">執行批次編輯</system:String>
   <system:String x:Key="pianoroll.menu.external">外部</system:String>
   <system:String x:Key="pianoroll.menu.lyrics">歌詞</system:String>
+  <!--<system:String x:Key="pianoroll.menu.lyrics.addphonetichints">Add Phonetic Hint</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplus">使用 "+" 替換 "-"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplustilda">使用 "+~" 替換 "-"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.edit">編輯歌詞</system:String>
@@ -517,6 +522,9 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="pianoroll.snapdiv">網格寬度</system:String>
   <system:String x:Key="pianoroll.toggle.expressions">檢視表現 (L)</system:String>
   <system:String x:Key="pianoroll.toggle.finalpitch">顯示算繪音高曲線 (R)</system:String>
+  <!--<system:String x:Key="pianoroll.toggle.hidepianoroll">Hide Piano Roll</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.fast">Live Pitch (Fast): auto-regenerate DiffSinger pitch after edits (fastest)</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.normal">Live Pitch (Normal): auto-regenerate DiffSinger pitch after edits</system:String>-->
   <system:String x:Key="pianoroll.toggle.noteparams">檢視音符參數 (\)</system:String>
   <!--<system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>-->
   <system:String x:Key="pianoroll.toggle.phoneme">顯示音標 (O)</system:String>
@@ -534,7 +542,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
     Right click to reset
     Hold Ctrl to select</system:String>-->
   <system:String x:Key="pianoroll.tool.eraser">橡皮擦工具 (3)</system:String>
-  <!--<system:String x:Key="pianoroll.tool.knife">Knife Tool (4)</system:String>-->
+  <system:String x:Key="pianoroll.tool.knife">分割工具 (4)</system:String>
   <system:String x:Key="pianoroll.tool.penplus">高級畫筆工具 (Ctrl + 2)
     左鍵點擊以描繪
     右鍵點擊以重設
@@ -562,8 +570,12 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
     Hold Ctrl to select</system:String>-->
   <system:String x:Key="pianoroll.tool.selectionv2">選取工具 (1)</system:String>
   <!--<system:String x:Key="pianoroll.tooltip.attack">Attack time delta</system:String>-->
-  <!--<system:String x:Key="pianoroll.tooltip.overlap">Overlap</system:String>-->
-  <!--<system:String x:Key="pianoroll.tooltip.preutter">Preutter</system:String>-->
+  <system:String x:Key="pianoroll.tooltip.overlap">重疊</system:String>
+  <system:String x:Key="pianoroll.tooltip.preutter">先行發聲</system:String>
+  <!--<system:String x:Key="pianoroll.tool.pitchpoint">Pitch Point Tool (5)
+    Left click to add point
+    Drag to move only the point
+    Hold Ctrl to select</system:String>-->
   <!--<system:String x:Key="pianoroll.tooltip.release">Release time delta</system:String>-->
 
   <system:String x:Key="prefs.advanced">進階</system:String>
@@ -575,6 +587,7 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">儲存引擎輸出紀錄至記錄檔。此選項可能影響介面與算繪效能。</system:String>
   <system:String x:Key="prefs.advanced.stable">穩定版</system:String>
   <system:String x:Key="prefs.advanced.vlabelerpath">vLabeler 路徑</system:String>
+  <!--<system:String x:Key="prefs.advanced.wayland">Use Wayland</system:String>-->
   <system:String x:Key="prefs.advanced.winepath">Wine 路徑（設置以啟用 Wine 提高兼容性）</system:String>
   <system:String x:Key="prefs.appearance">外觀</system:String>
   <system:String x:Key="prefs.appearance.customtheme.create.empty">主題名稱不可為空白。</system:String>
@@ -587,8 +600,12 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="prefs.appearance.degree.numbered">簡譜（1 2 3 4 5 6 7）</system:String>
   <system:String x:Key="prefs.appearance.degree.off">關閉</system:String>
   <system:String x:Key="prefs.appearance.degree.solfege">唱名 (do re mi fa sol la ti)</system:String>
+  <!--<system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>-->
   <system:String x:Key="prefs.appearance.diffsingerlangcodehide">隱藏音標編輯器的語言代碼</system:String>
   <system:String x:Key="prefs.appearance.lang">語言</system:String>
+  <!--<system:String x:Key="prefs.appearance.notehoverglow">Note hover glow</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotebounce">Bounce notes on playback</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotehighlight">Highlight notes on playback</system:String>-->
   <system:String x:Key="prefs.appearance.showghostnotes">在鋼琴卷軸上顯示其他音軌的音符</system:String>
   <system:String x:Key="prefs.appearance.showicon">在鋼琴卷軸上顯示角色頭像</system:String>
   <system:String x:Key="prefs.appearance.showportrait">在鋼琴卷軸上顯示角色背景圖</system:String>
@@ -601,6 +618,10 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="prefs.cache.clearonquit">退出時清除快取</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">DiffSinger 張量快取</system:String>
   <system:String x:Key="prefs.caption">偏好設定</system:String>
+  <!--<system:String x:Key="prefs.channel">Release Channel</system:String>-->
+  <!--<system:String x:Key="prefs.channel.alpha">Alpha</system:String>-->
+  <!--<system:String x:Key="prefs.channel.beta">Beta</system:String>-->
+  <!--<system:String x:Key="prefs.channel.stable">Stable</system:String>-->
   <!--<system:String x:Key="prefs.diffsinger">DiffSinger</system:String>-->
   <system:String x:Key="prefs.editing">編輯</system:String>
   <system:String x:Key="prefs.general">一般</system:String>
@@ -617,12 +638,13 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="prefs.playback">播放</system:String>
   <system:String x:Key="prefs.playback.autoscroll">自動捲動</system:String>
   <system:String x:Key="prefs.playback.autoscrollmode">自動捲動模式</system:String>
-  <!--<system:String x:Key="prefs.playback.autoscrollmode.off">Off</system:String>-->
+  <system:String x:Key="prefs.playback.autoscrollmode.off">關閉</system:String>
   <system:String x:Key="prefs.playback.autoscrollmode.pagescroll">捲動整個頁面</system:String>
   <system:String x:Key="prefs.playback.autoscrollmode.stationarycursor">固定游標位置</system:String>
   <system:String x:Key="prefs.playback.backend">音訊後端</system:String>
   <system:String x:Key="prefs.playback.backend.auto">自動</system:String>
   <!--<system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>-->
+  <!--<system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>-->
   <system:String x:Key="prefs.playback.cursorposition">開始捲動位置</system:String>
   <system:String x:Key="prefs.playback.device">播放裝置</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">暫停時</system:String>
@@ -638,6 +660,8 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="prefs.rendering.diffsingerstepspitch">DiffSinger Pitch算繪步驟</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepsvariance">DiffSinger Variance算繪步驟</system:String>
   <!--<system:String x:Key="prefs.rendering.diffsingervariancelocalpitchpatch">DiffSinger Local Variance Update for Pitch Edits</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.gamebackend">GAME Inference Backend</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>-->
   <system:String x:Key="prefs.rendering.onnxrunner">機器學習執行程式</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">相位補償</system:String>
@@ -758,6 +782,8 @@ OpenUtau 致力於為 UTAU 社群建立開源編輯環境，提供現代化使�
   <system:String x:Key="singersetup.textfileencoding.prompt">選擇一種讓檔案內容顯示正確的編碼。</system:String>
   <system:String x:Key="singersetup.title">安裝歌手</system:String>
 
+  <!--<system:String x:Key="themeeditor.cancel">Cancel</system:String>-->
+  <!--<system:String x:Key="themeeditor.save">Save</system:String>-->
   <system:String x:Key="themeeditor.title">主題編輯器</system:String>
 
   <system:String x:Key="tip.aliasbox">覆寫別名</system:String>
@@ -778,7 +804,6 @@ Shift + 左鍵描繪：繪製水平線
     Ctrl + 框選: 選取更多音符
     上下鍵: 移調選取音符（一個半音）
     Ctrl + 上下鍵: 移調選取音符（一個八度）
-    Ctrl + U: 合併選取音符
 畫筆工具
     使用左鍵描繪: 新增音符
     點擊右鍵: 移除音符
@@ -791,6 +816,7 @@ Shift + 左鍵描繪：繪製水平線
     空白鍵: 播放</system:String>
   <system:String x:Key="tip.notes.zoomx">◀ 捲動以橫向縮放 ▶</system:String>
   <system:String x:Key="tip.notes.zoomy">捲動以縱向縮放 ▶</system:String>
+  <!--<system:String x:Key="tip.playback.loop">Loop playback</system:String>-->
 
   <system:String x:Key="tracks.duplicate">複製音軌</system:String>
   <system:String x:Key="tracks.duplicatesettings">複製音軌設定</system:String>

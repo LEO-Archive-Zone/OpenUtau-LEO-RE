@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -12,7 +13,7 @@ using Serilog;
 namespace OpenUtau.Core {
 
     public class PathManager : SingletonBase<PathManager> {
-        public const string AppDataFolderName = "OpenUtau-Lunai";
+        public const string AppDataFolderName = "OpenUtau-LEO";
         public const string LegacyDataFolderName = "OpenUtau";
 
         public PathManager() {
@@ -46,27 +47,23 @@ namespace OpenUtau.Core {
                 CachePath = Path.Combine(cacheHome, AppDataFolderName);
                 ShareLegacySingers = true;
                 HomePathIsAscii = true;
+                AppImagePath = Environment.GetEnvironmentVariable("APPIMAGE");
+                if (File.Exists(AppImagePath)) {
+                    IsAppImage = Environment.GetEnvironmentVariable("IS_OPENUTAU_APPIMAGE").Equals("true");
+                }
             } else {
-                // AppContext.BaseDirectory resolves to the app output dir in normal runs and
-                // during dotnet test; Process.MainModule points at testhost.exe under xunit.
-                string exePath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                // AppContext.BaseDirectory correctly resolves to the application's output
+                // directory in both normal execution (portable/installed mode) and during
+                // dotnet test, unlike Process.MainModule which points to testhost.exe
+                // during tests.
+                string appDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                IsInstalled = File.Exists(Path.Combine(appDir, "installed.txt"));
                 string dataHome = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
                 LegacyDataPath = Path.Combine(dataHome, LegacyDataFolderName);
-                // Velopack Portable ZIP also ships Update.exe + current\, but has a `.portable`
-                // marker. That must NOT be treated as an installed app: prefs would jump to
-                // Documents and feel "wiped", and anything under current\ is replaced on update.
-                bool velopackPortable = IsVelopackPortableLayout(exePath);
-                IsInstalled = IsWindowsInstalledLayout(exePath) && !velopackPortable;
-                if (velopackPortable && TryGetVelopackPortableRoot(exePath, out var portableRoot)) {
-                    // Stable folder next to Update.exe / .portable — outside current\.
-                    DataPath = Path.Combine(portableRoot, PortableDataFolderName);
-                    ShareLegacySingers = true;
-                } else if (!IsInstalled) {
-                    // Keep prefs out of TFM output folders (net8.0-windows → net10.0-windows would reset them).
-                    DataPath = ResolveWindowsPortableDataPath(exePath);
+                if (!IsInstalled) {
+                    DataPath = appDir;
                     ShareLegacySingers = false;
                 } else {
-                    // Setup / non-portable Velopack: never store prefs under current\ (replaced on update).
                     DataPath = Path.Combine(dataHome, AppDataFolderName);
                     ShareLegacySingers = true;
                 }
@@ -93,104 +90,11 @@ namespace OpenUtau.Core {
         /// <summary>When true, singers load from LegacyDataPath instead of Lunai DataPath.</summary>
         public bool ShareLegacySingers { get; private set; }
 
-        /// <summary>
-        /// True for NSIS installs (installed.txt) and Velopack Setup installs (Update.exe next to
-        /// current\, without a <c>.portable</c> marker).
-        /// </summary>
-        public static bool IsWindowsInstalledLayout(string? exePath) {
-            if (string.IsNullOrEmpty(exePath)) {
-                return false;
-            }
-            if (IsVelopackPortableLayout(exePath)) {
-                return false;
-            }
-            if (File.Exists(Path.Combine(exePath, "installed.txt"))) {
-                return true;
-            }
-            if (File.Exists(Path.Combine(exePath, "Update.exe"))) {
-                return true;
-            }
-            var parent = Directory.GetParent(exePath)?.FullName;
-            return parent != null && File.Exists(Path.Combine(parent, "Update.exe"));
-        }
-
-        /// <summary>
-        /// Velopack Portable ZIP root contains a zero-byte <c>.portable</c> marker (and usually
-        /// Update.exe + current\). Prefs must live outside <c>current\</c>.
-        /// </summary>
-        public static bool IsVelopackPortableLayout(string? exePath) {
-            return TryGetVelopackPortableRoot(exePath, out _);
-        }
-
-        /// <summary>
-        /// Finds the portable root that owns <c>.portable</c> (exe dir or its parent when exe is
-        /// under <c>current\</c>).
-        /// </summary>
-        public static bool TryGetVelopackPortableRoot(string? exePath, out string portableRoot) {
-            portableRoot = string.Empty;
-            if (string.IsNullOrEmpty(exePath)) {
-                return false;
-            }
-            if (File.Exists(Path.Combine(exePath, ".portable"))) {
-                portableRoot = exePath;
-                return true;
-            }
-            var parent = Directory.GetParent(exePath)?.FullName;
-            if (parent != null && File.Exists(Path.Combine(parent, ".portable"))) {
-                portableRoot = parent;
-                return true;
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Portable / local SDK output: keep user data beside the configuration folder, not inside
-        /// <c>netX.Y-windows</c>, so TFM bumps do not create a fresh empty prefs.json.
-        /// Plain publish folders keep prefs next to the exe.
-        /// Velopack Portable uses <see cref="TryGetVelopackPortableRoot"/> +
-        /// <see cref="PortableDataFolderName"/> (outside <c>current\</c>).
-        /// Setup installs use <c>Documents\OpenUtau-Lunai</c>.
-        /// </summary>
-        public static string ResolveWindowsPortableDataPath(string? exePath) {
-            if (string.IsNullOrEmpty(exePath)) {
-                return exePath ?? string.Empty;
-            }
-            if (TryGetVelopackPortableRoot(exePath, out var portableRoot)) {
-                return Path.Combine(portableRoot, PortableDataFolderName);
-            }
-            if (TryGetDotnetTfmOutputParent(exePath, out var configDir)) {
-                return Path.Combine(configDir, PortableDataFolderName);
-            }
-            return exePath;
-        }
-
-        public const string PortableDataFolderName = AppDataFolderName + "-Data";
-
-        /// <summary>net8.0 / net8.0-windows / net10.0-windows under bin/Debug|Release.</summary>
-        public static bool IsDotnetTfmOutputFolderName(string? folderName) {
-            if (string.IsNullOrEmpty(folderName)) {
-                return false;
-            }
-            return Regex.IsMatch(folderName, @"^net\d+(\.\d+)*(-[A-Za-z0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        }
-
-        static bool TryGetDotnetTfmOutputParent(string exePath, out string configDir) {
-            configDir = string.Empty;
-            var folderName = Path.GetFileName(exePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            if (!IsDotnetTfmOutputFolderName(folderName)) {
-                return false;
-            }
-            var parent = Directory.GetParent(exePath);
-            if (parent == null) {
-                return false;
-            }
-            configDir = parent.FullName;
-            return true;
-        }
-
         string SingersRoot => ShareLegacySingers ? LegacyDataPath : DataPath;
         public string SingersPathOld => Path.Combine(SingersRoot, "Content", "Singers");
         public string SingersPath => Path.Combine(SingersRoot, "Singers");
+        public bool IsAppImage { get; private set; }
+        public string AppImagePath { get; private set; }
         public string AdditionalSingersPath => Preferences.Default.AdditionalSingerPath;
         public string SingersInstallPath => Preferences.Default.InstallToAdditionalSingersPath
             && !string.IsNullOrEmpty(Preferences.Default.AdditionalSingerPath)
@@ -204,7 +108,6 @@ namespace OpenUtau.Core {
         public string TemplatesPath => Path.Combine(DataPath, "Templates");
         public string LogsPath => Path.Combine(DataPath, "Logs");
         public string LogFilePath => Path.Combine(DataPath, "Logs", "log.txt");
-        public string CrashReportsPath => Path.Combine(DataPath, "CrashReports");
         public string PrefsFilePath => Path.Combine(DataPath, "prefs.json");
         public string ThemesPath => Path.Combine(DataPath, "Themes");
         public string TrackColorsPath => Path.Combine(DataPath, "TrackColors");
@@ -226,7 +129,7 @@ namespace OpenUtau.Core {
         }
 
         /// <summary>
-        /// One-time copy of prefs/themes from stock OpenUtau into the Lunai data folder.
+        /// One-time copy of prefs/themes from stock OpenUtau into the OpenUtau-LEO data folder.
         /// Does not move singers. Skips files that already exist in the destination.
         /// </summary>
         public void TryMigrateFromLegacyOpenUtau() {
@@ -260,128 +163,6 @@ namespace OpenUtau.Core {
             } catch (Exception e) {
                 Log.Error(e, "Failed to migrate prefs from legacy OpenUtau data folder.");
             }
-        }
-
-        /// <summary>
-        /// Velopack Portable used to be mis-detected as installed and wrote prefs to
-        /// <c>Documents\OpenUtau-Lunai</c>. When the stable portable data folder is empty, adopt
-        /// those Documents prefs once so an update / path fix does not look like a settings wipe.
-        /// </summary>
-        public void TryMigrateVelopackPortableFromDocuments() {
-            try {
-                string exePath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-                if (!IsVelopackPortableLayout(exePath)) {
-                    return;
-                }
-                if (File.Exists(PrefsFilePath)) {
-                    return;
-                }
-                string dataHome = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-                string documentsLunai = Path.Combine(dataHome, AppDataFolderName);
-                if (string.Equals(DataPath, documentsLunai, StringComparison.OrdinalIgnoreCase)) {
-                    return;
-                }
-                string docsPrefs = Path.Combine(documentsLunai, "prefs.json");
-                if (!File.Exists(docsPrefs)) {
-                    return;
-                }
-
-                Directory.CreateDirectory(DataPath);
-                CopyFileIfMissing(docsPrefs, PrefsFilePath);
-                CopyFileIfMissing(
-                    Path.Combine(documentsLunai, "notepresets.json"),
-                    NotePresetsFilePath);
-                CopyDirectoryContentsIfMissing(
-                    Path.Combine(documentsLunai, "Themes"),
-                    ThemesPath);
-                CopyDirectoryContentsIfMissing(
-                    Path.Combine(documentsLunai, "TrackColors"),
-                    TrackColorsPath);
-                CopyDirectoryContentsIfMissing(
-                    Path.Combine(documentsLunai, "ExpressionStyles"),
-                    ExpressionStylesPath);
-                Log.Information(
-                    $"Adopted Documents Lunai prefs into Velopack portable data folder: {documentsLunai} → {DataPath}");
-            } catch (Exception e) {
-                Log.Error(e, "Failed to migrate Velopack portable prefs from Documents.");
-            }
-        }
-
-        /// <summary>
-        /// Debug/Release SDK output only: adopt prefs from sibling <c>net*-windows</c> folders
-        /// into <see cref="PortableDataFolderName"/>. No-op for:
-        /// <list type="bullet">
-        /// <item>Installed / Velopack builds (<c>Documents\OpenUtau-Lunai</c>)</item>
-        /// <item>Shipped portable ZIP (exe not under a TFM folder — prefs stay next to exe)</item>
-        /// </list>
-        /// </summary>
-        public void TryMigratePortableFromTfmOutputFolders() {
-            try {
-                if (IsInstalled || OS.IsMacOS() || OS.IsLinux()) {
-                    return;
-                }
-                // Extra guard: never touch Documents\OpenUtau-Lunai or a flat portable ZIP folder.
-                if (!IsPortableTfmSiblingDataPath(DataPath)) {
-                    return;
-                }
-                string? exePath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-                if (string.IsNullOrEmpty(exePath) || !TryGetDotnetTfmOutputParent(exePath, out var configDir)) {
-                    return;
-                }
-
-                var sources = Directory.GetDirectories(configDir)
-                    .Where(d => IsDotnetTfmOutputFolderName(Path.GetFileName(d)))
-                    .Where(d => File.Exists(Path.Combine(d, "prefs.json")))
-                    .Select(d => (
-                        Dir: d,
-                        Prefs: Path.Combine(d, "prefs.json"),
-                        Info: new FileInfo(Path.Combine(d, "prefs.json"))))
-                    .Where(x => x.Info.Exists)
-                    .OrderByDescending(x => x.Info.Length)
-                    .ThenByDescending(x => x.Info.LastWriteTimeUtc)
-                    .ToList();
-                if (sources.Count == 0) {
-                    return;
-                }
-
-                var best = sources[0];
-                Directory.CreateDirectory(DataPath);
-
-                bool destMissing = !File.Exists(PrefsFilePath);
-                bool destThinner = !destMissing
-                    && new FileInfo(PrefsFilePath).Length + 1024 < best.Info.Length;
-                if (destMissing || destThinner) {
-                    File.Copy(best.Prefs, PrefsFilePath, overwrite: true);
-                    Log.Information(
-                        $"Adopted portable prefs from {best.Dir} → {DataPath} (tfm-folder migration)");
-                }
-
-                CopyFileIfMissing(Path.Combine(best.Dir, "notepresets.json"), NotePresetsFilePath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Themes"), ThemesPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "TrackColors"), TrackColorsPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "ExpressionStyles"), ExpressionStylesPath);
-                // Portable layout keeps singers/tools next to prefs; bring them along on TFM moves.
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Singers"), SingersPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Plugins"), PluginsPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Resamplers"), ResamplersPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Wavtools"), WavtoolsPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Dictionaries"), DictionariesPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Templates"), TemplatesPath);
-                CopyDirectoryContentsIfMissing(Path.Combine(best.Dir, "Dependencies"), DependencyPath);
-            } catch (Exception e) {
-                Log.Error(e, "Failed to migrate portable prefs from TFM output folders.");
-            }
-        }
-
-        /// <summary>
-        /// True only for <c>.../Debug|Release/OpenUtau-Lunai-Data</c> used by local SDK builds.
-        /// </summary>
-        public static bool IsPortableTfmSiblingDataPath(string? dataPath) {
-            if (string.IsNullOrEmpty(dataPath)) {
-                return false;
-            }
-            var name = Path.GetFileName(dataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            return string.Equals(name, PortableDataFolderName, StringComparison.OrdinalIgnoreCase);
         }
 
         static void CopyFileIfMissing(string source, string dest) {
@@ -449,8 +230,10 @@ namespace OpenUtau.Core {
                     Log.Error(e, $"Failed to delete dir {dir}");
                 }
             }
+            OpenUtau.Core.PlaybackManager.Inst.StopPlayback();
             // Drop the slot registry's cache and session: everything below is re-rendered.
             OpenUtau.Core.PlaybackManager.Inst.MixPlanner.Clear();
+            OpenUtau.Core.DocManager.Inst.ExecuteCmd(new OpenUtau.Core.WaveformReadyNotification());
         }
 
         readonly static string[] sizes = { "B", "KB", "MB", "GB", "TB", "PB", "EB" };

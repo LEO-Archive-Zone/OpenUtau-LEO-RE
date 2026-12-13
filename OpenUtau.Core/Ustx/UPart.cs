@@ -4,8 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using NWaves.Operations;
-using NWaves.Signals;
 using OpenUtau.Api;
 using OpenUtau.Core.Render;
 using Serilog;
@@ -50,97 +48,31 @@ namespace OpenUtau.Core.Ustx {
         public List<UCurve> curves = new List<UCurve>();
         [YamlMember(Order = 102)]
         public List<UMaskedCurve> maskedCurves = new List<UMaskedCurve>();
-        /// <summary>
-        /// DiffSinger merge-gap bridge phonemes: part-relative tick of the gap
-        /// start (previous phoneme End) → SP (silence) or AP (breath).
-        /// </summary>
-        [YamlMember(Order = 103)]
-        public List<UMergeGapPhoneme> mergeGapPhonemes = new List<UMergeGapPhoneme>();
 
         [YamlIgnore] public List<UPhoneme> phonemes = new List<UPhoneme>();
         [YamlIgnore] public int phonemesRevision = 0;
         [YamlIgnore] public List<RenderPhrase> renderPhrases = new List<RenderPhrase>();
-        /// <summary>
-        /// Smart merge: part-relative tick ranges of logical merge groups (before ≤3s packing).
-        /// Empty when Smart merge is off.
-        /// </summary>
-        [YamlIgnore] public List<(int StartTick, int EndTick)> smartMergeOuterRanges = new();
 
         [YamlIgnore] private PhonemizerResponse phonemizerResponse;
         [YamlIgnore] private Dictionary<string, Phonemizer> overridePhonemizers = new Dictionary<string, Phonemizer>();
         [YamlIgnore] private long notesTimestamp;
         [YamlIgnore] private long phonemesTimestamp;
 
-        [YamlIgnore] private bool renderMixComplete = true;
-
         [YamlIgnore] public bool PhonemesUpToDate => notesTimestamp == phonemesTimestamp;
-
-        /// <summary>
-        /// Phonemes held in place while notes are edited, set by <see cref="PinPhonemesCommand"/>.
-        /// Pinned phonemes show at their pinned position right away, and each phonemizer output
-        /// writes the pins into the phoneme offsets, so they stay there once the pins are gone.
-        /// </summary>
-        [YamlIgnore] internal PhonemePins? phonemePins;
-
-        /// <summary>
-        /// Whether the last render pass finished every phrase of this part. Play pcm itself
-        /// lives in the <see cref="MixPlanner"/> slot registry; this flag only gates the
-        /// piano-roll waveform (authoritative mix vs incremental phrase cache).
-        /// </summary>
-        [YamlIgnore] public bool RenderMixComplete => renderMixComplete;
 
         public override string DisplayName => name;
         public override int Duration { get => duration; set => duration = value; }
 
-        /// <summary>
-        /// The shortest the part can be without cutting a note: up to the end of the note that ends last,
-        /// rounded up to a beat.
-        /// </summary>
         public override int GetMinDurTick(UProject project) {
-            // The last note by position isn't always the one that ends last.
-            int endTicks = position + (notes.Count > 0 ? notes.Max(note => note.End) : 1);
+            int endTicks = position + (notes.LastOrDefault()?.End ?? 1);
             project.timeAxis.TickPosToBarBeat(endTicks, out int bar, out int beat, out int remainingTicks);
-            // An end already on a beat stays there, instead of keeping a whole beat more.
-            return project.timeAxis.BarBeatToTickPos(bar, remainingTicks > 0 ? beat + 1 : beat) - position;
+            return project.timeAxis.BarBeatToTickPos(bar, beat + 1) - position;
         }
-        /// <summary>
-        /// Limits a line of curve values from (x0, y0) to (x1, y1) to the ticks of the part, from its
-        /// start to its end, cutting the line where it crosses them. False when the line lies wholly
-        /// outside the part, where values would have no effect.
-        /// </summary>
-        public bool ClipToPart(ref int x0, ref double y0, ref int x1, ref double y1) {
-            int start = 0;
-            int end = Duration;
-            if (Math.Max(x0, x1) < start || Math.Min(x0, x1) > end) {
-                return false;
-            }
-            (int ax, double ay, int bx, double by) = (x0, y0, x1, y1);
-            double At(int x) => ax == bx ? ay : ay + (by - ay) * (x - ax) / (bx - ax);
-            if (x0 < start) {
-                (x0, y0) = (start, At(start));
-            } else if (x0 > end) {
-                (x0, y0) = (end, At(end));
-            }
-            if (x1 < start) {
-                (x1, y1) = (start, At(start));
-            } else if (x1 > end) {
-                (x1, y1) = (end, At(end));
-            }
-            return true;
-        }
-
-        /// <summary>Whether a tick of the part lies within it.</summary>
-        public bool ContainsTick(int x) => 0 <= x && x <= Duration;
-
         public int GetMinDurTickForNoteEdit(UProject project, int noteEnd) {
             project.timeAxis.TickPosToBarBeat(position + noteEnd - 1, out int bar, out int beat, out int remainingTicks);
             return project.timeAxis.BarBeatToTickPos(bar + 2, 0) - position;
         }
         
-        /// <summary>
-        /// The latest the part can start: one beat before the beat of its first note, leaving room
-        /// for the phonemes before that note. It can be before the part start already.
-        /// </summary>
         public override int GetMaxPosiTick(UProject project) {
             int maxStartTick = position + (notes.FirstOrDefault()?.position ?? Duration);
             project.timeAxis.TickPosToBarBeat(maxStartTick, out int bar, out int beat, out int remainingTicks);
@@ -176,33 +108,6 @@ namespace OpenUtau.Core.Ustx {
         [YamlIgnore] internal long phraseGeneration;
         [YamlIgnore] internal long phraseAppliedGeneration;
         [YamlIgnore] internal readonly Pipeline.PhraseBuildGate phraseGate = new Pipeline.PhraseBuildGate();
-
-        /// <summary>
-        /// Drops the phonemizers made for notes' phonemizer overrides, so the next validate makes new ones.
-        /// </summary>
-        internal void ResetOverridePhonemizers() {
-            overridePhonemizers.Clear();
-        }
-
-        /// <summary>
-        /// Writes each pin into its phoneme's offset, so the phonemizer output just taken in puts the
-        /// phoneme where it was pinned. Drops the pins once their edit is over.
-        /// </summary>
-        void WritePinnedOffsets() {
-            if (phonemePins == null) {
-                return;
-            }
-            foreach (var phoneme in phonemes) {
-                if (phonemePins.TryGet(phoneme, out int pinned)) {
-                    var o = phoneme.Parent.GetPhonemeOverride(phoneme.index);
-                    int offset = pinned - phoneme.rawPosition;
-                    o.offset = offset == 0 ? null : offset;
-                }
-            }
-            if (phonemePins.Released) {
-                phonemePins = null;
-            }
-        }
 
         public override void Validate(ValidateOptions options, UProject project, UTrack track) {
             UNote lastNote = null;
@@ -297,9 +202,6 @@ namespace OpenUtau.Core.Ustx {
                             note.phonemizerExpressions.Clear();
                         }
 
-                        // Duplicate indexes only matter per note; a set keeps this linear
-                        // instead of rescanning every phoneme added so far.
-                        var seenIndexes = new HashSet<(UNote, int)>();
                         for (int i = 0; i < resp.phonemes.Length; ++i) {
                             var indexes = new List<int>();
                             var note = notes.ElementAtOrDefault(resp.noteIndexes[i]);
@@ -312,7 +214,7 @@ namespace OpenUtau.Core.Ustx {
                                     ErrorException = resp.phonemes[i][j].error
                                 };
                                 // Check for duplicate indexes
-                                if (!seenIndexes.Add((phoneme.Parent, phoneme.index))) {
+                                if (phonemes.Any(p => p.Parent == phoneme.Parent && p.index == phoneme.index)) {
                                     try {
                                         throw new ArgumentException("Duplicate phoneme index.");
                                     } catch (Exception e) {
@@ -339,7 +241,6 @@ namespace OpenUtau.Core.Ustx {
                             note.phonemeIndexes = indexes.ToArray();
                         }
                         phonemesTimestamp = resp.timestamp;
-                        WritePinnedOffsets();
                     }
                     phonemizerResponse = null;
                 }
@@ -364,8 +265,6 @@ namespace OpenUtau.Core.Ustx {
                 foreach (var phoneme in phonemes) {
                     phoneme.position = phoneme.rawPosition;
                     phoneme.phoneme = phoneme.rawPhoneme;
-                    phoneme.blendPhoneme = null;
-                    phoneme.blendWeight = 0;
                     phoneme.preutterDelta = null;
                     phoneme.overlapDelta = null;
                     phoneme.attackTimeDelta = null;
@@ -378,19 +277,10 @@ namespace OpenUtau.Core.Ustx {
                     if (o != null) {
                         phoneme.position += o.offset ?? 0;
                         phoneme.phoneme = !string.IsNullOrWhiteSpace(o.phoneme) ? o.phoneme : phoneme.rawPhoneme;
-                        phoneme.blendPhoneme = string.IsNullOrWhiteSpace(o.blendPhoneme) ? null : o.blendPhoneme.Trim();
-                        phoneme.blendWeight = o.blendWeight.HasValue
-                            ? Math.Clamp(o.blendWeight.Value, 0, 100)
-                            : 0;
                         phoneme.preutterDelta = o.preutterDelta;
                         phoneme.overlapDelta = o.overlapDelta;
                         phoneme.attackTimeDelta = o.attackTimeDelta;
                         phoneme.releaseTimeDelta = o.releaseTimeDelta;
-                    }
-                    // Until the phonemizer output for the edit arrives, the offsets are still the
-                    // ones for the old notes, so show pinned phonemes where they were pinned.
-                    if (phonemePins != null && phonemePins.TryGet(phoneme, out int pinned)) {
-                        phoneme.position = pinned;
                     }
                 }
                 // A phonemizer is expected to return positions in order. Report it when that did
@@ -417,22 +307,20 @@ namespace OpenUtau.Core.Ustx {
                     phoneme.Validate(options, project, track, this, note);
                 }
             }
-            // Snapshot on the UI thread; the heavy phrase build runs off-thread
-            // and fills renderPhrases when it lands. Stale phonemes keep the
-            // previous phrases so the piano roll and the mix do not go blank
-            // while the phonemizer runs.
+        // Snapshot on the UI thread; the heavy phrase build runs off-thread
+        // and fills renderPhrases when it lands.
             if (!PhonemesUpToDate) {
+                lock (this) {
+                    renderPhrases.Clear();
+                }
                 return;
             }
             long generation = ++phraseGeneration;
             var source = Pipeline.PhraseSource.FromPart(project, track, this, generation);
             if (source == null) {
                 lock (this) {
-                    phraseAppliedGeneration = generation;
                     renderPhrases.Clear();
-                    smartMergeOuterRanges.Clear();
                 }
-                phraseGate.MarkCompleted(generation);
                 return;
             }
             Pipeline.DocumentSnapshotStore.Inst.SetPart(this, source);
@@ -453,15 +341,6 @@ namespace OpenUtau.Core.Ustx {
             }
         }
 
-        /// <summary>
-        /// Publishes a finished build into the part's back-reference slot,
-        /// dropping stale generations. Under the part lock, because
-        /// GetRenderRequest snapshots the list under the same lock: two
-        /// phonemize responses landing concurrently (double push on load) used
-        /// to race the Clear/AddRange and leave null holes in the snapshot,
-        /// crashing the render pass with a NullReferenceException on
-        /// phrase.phones.
-        /// </summary>
         internal void ApplyPhraseSourceResult(Pipeline.PhraseSource source, RenderPhrase[] phrases) {
             bool applied;
             lock (this) {
@@ -470,33 +349,14 @@ namespace OpenUtau.Core.Ustx {
                     phraseAppliedGeneration = source.Generation;
                     renderPhrases.Clear();
                     renderPhrases.AddRange(phrases);
-                    smartMergeOuterRanges.Clear();
-                    if (source.SmartMerge && source.LogicalMergeGroups != null && source.Phonemes.Length > 0) {
-                        foreach (var (start, end) in source.LogicalMergeGroups) {
-                            if (start >= end || end > source.Phonemes.Length) {
-                                continue;
-                            }
-                            int startTick = source.Phonemes[start].Position;
-                            int endTick = source.Phonemes[end - 1].End;
-                            smartMergeOuterRanges.Add((startTick, endTick));
-                        }
-                    }
                 }
             }
             if (!applied) {
                 return;
             }
-            // Phrases changed: keep PhraseWaveformCache for progressive display, but
-            // leave the authoritative mix path until a render pass marks the new
-            // hashes complete (mirrors pre-MixPlanner "mix incomplete → phrase cache").
-            SetRenderMixComplete(false);
-            PlaybackManager.Inst.MixPlanner.InvalidatePartCompleteness(this);
             phraseGate.MarkCompleted(source.Generation);
             if (DocManager.Inst.MainScheduler != null) {
                 RenderView.Inst.InvalidateAll();
-                // Final-pitch / VPIT overlays read renderPhrases — refresh piano roll
-                // without waiting for RealCurves / prerender.
-                DocManager.Inst.ExecuteCmd(new PhrasesUpdatedNotification(this));
             }
         }
 
@@ -525,12 +385,6 @@ namespace OpenUtau.Core.Ustx {
             }
         }
 
-        internal void SetRenderMixComplete(bool complete) {
-            lock (this) {
-                renderMixComplete = complete;
-            }
-        }
-
         public override UPart Clone() {
             return new UVoicePart() {
                 Id = Id,
@@ -541,30 +395,9 @@ namespace OpenUtau.Core.Ustx {
                 notes = new SortedSet<UNote>(notes.Select(note => note.Clone())),
                 curves = curves.Select(c => c.Clone()).ToList(),
                 maskedCurves = maskedCurves.Select(c => c.Clone()).ToList(),
-                mergeGapPhonemes = mergeGapPhonemes
-                    .Select(g => g?.Clone())
-                    .Where(g => g != null)
-                    .Cast<UMergeGapPhoneme>()
-                    .ToList(),
                 Duration = Duration,
             };
         }
-    }
-
-    /// <summary>Persisted SP/AP choice for a DiffSinger merged-phrase rest.</summary>
-    public class UMergeGapPhoneme {
-        public const string Silence = "SP";
-        public const string Breath = "AP";
-
-        /// <summary>Part-relative tick where the gap starts (previous phoneme End).</summary>
-        public int position;
-        /// <summary>"SP" or "AP".</summary>
-        public string phoneme = Silence;
-
-        public UMergeGapPhoneme Clone() => new UMergeGapPhoneme {
-            position = position,
-            phoneme = phoneme,
-        };
     }
 
     public class UWavePart : UPart {
@@ -595,11 +428,10 @@ namespace OpenUtau.Core.Ustx {
         }
         [YamlIgnore] bool Missing { get; set; }
         [YamlIgnore] public float[] Samples { get; private set; }
-        [YamlIgnore] public Task<DiscreteSignal[]> Peaks { get; set; }
+        [YamlIgnore] public Task<Format.WavePeaks> Peaks { get; set; }
 
         [YamlIgnore] public int channels;
         [YamlIgnore] public int sampleRate;
-        [YamlIgnore] public int peaksSampleRate;
 
         private int duration;
 
@@ -627,7 +459,22 @@ namespace OpenUtau.Core.Ustx {
                 skip = skip,
                 trim = trim,
             };
-            part.Load(DocManager.Inst.Project);
+            float[] loaded;
+            lock (loadLockObj) {
+                loaded = Missing ? null : Samples;
+            }
+            if (loaded != null) {
+                // The audio never changes after loading, so the copy shares it (and its
+                // waveform) instead of reading and decoding the whole file again.
+                part.fileDurationMs = fileDurationMs;
+                part.channels = channels;
+                part.sampleRate = sampleRate;
+                part.Samples = loaded;
+                part.Peaks = Peaks;
+                part.UpdateDuration(DocManager.Inst.Project);
+            } else {
+                part.Load(DocManager.Inst.Project);
+            }
             return part;
         }
 
@@ -647,7 +494,7 @@ namespace OpenUtau.Core.Ustx {
             }
             lock (loadLockObj) {
                 if (Samples != null || Missing) {
-                    Peaks = Task.FromResult<DiscreteSignal[]>(null);
+                    Peaks = Task.FromResult<Format.WavePeaks>(null);
                     return;
                 }
             }
@@ -665,27 +512,7 @@ namespace OpenUtau.Core.Ustx {
                 Log.Information($"Loaded {FilePath} {stopwatch.Elapsed}");
 
                 stopwatch.Restart();
-                float[][] channelSamples = new float[channels][];
-                int length = Samples.Length / channels;
-                for (int i = 0; i < channels; ++i) {
-                    channelSamples[i] = new float[length];
-                }
-                int pos = 0;
-                for (int i = 0; i < length; ++i) {
-                    for (int j = 0; j < channels; ++j) {
-                        channelSamples[j][i] = Samples[pos++];
-                    }
-                }
-                DiscreteSignal[] peaks = new DiscreteSignal[channels];
-                var resampler = new Resampler();
-                for (int i = 0; i < channels; ++i) {
-                    peaks[i] = new DiscreteSignal(sampleRate, channelSamples[i], false);
-                    peaks[i] = resampler.Decimate(peaks[i], 10);
-                    for (int j = 0; j < peaks[i].Samples.Length; ++j) {
-                        peaks[i].Samples[j] = Math.Clamp(peaks[i].Samples[j], -1, 1);
-                    }
-                }
-                peaksSampleRate = sampleRate / 10;
+                var peaks = new Format.WavePeaks(Samples, channels, sampleRate);
                 stopwatch.Stop();
                 Log.Information($"Built peaks {FilePath} {stopwatch.Elapsed}");
                 return peaks;
@@ -727,21 +554,30 @@ namespace OpenUtau.Core.Ustx {
             double estimatedLengthMs = project.timeAxis.TickPosToMsPos(End) - offsetMs;
             int skipCount = (int)(GetSkipMs(project) * sampleRate / 1000) * channels;
             int trimCount = (int)(GetTrimMs(project) * sampleRate / 1000) * channels;
-            int remainingCount = Samples.Length - skipCount - trimCount;
+            float[] source = Samples;
+            int remainingCount = source.Length - skipCount - trimCount;
             if (remainingCount <= 0) {
                 return (offsetMs, estimatedLengthMs, channels, new float[0]);
             }
-            float[] trimmedSamples = new float[remainingCount];
-            Array.Copy(Samples, skipCount, trimmedSamples, 0, remainingCount);
-
             int fadeinFrames = (int)(project.timeAxis.MsBetweenTickPos(position, position + fadein) * sampleRate / 1000);
+            int fadeoutFrames = (int)(project.timeAxis.MsBetweenTickPos(End - fadeout, End) * sampleRate / 1000);
+            var key = new TrimKey(source, skipCount, remainingCount, channels, fadeinFrames, fadeoutFrames);
+            lock (trimLockObj) {
+                // The mixer never writes into the pcm (it is frozen there), so while the cut and
+                // the fades are the same, every play can use the same copy instead of a new one.
+                if (lastTrim != null && lastTrim.key.Equals(key) && lastTrim.pcm.TryGetTarget(out var reused)) {
+                    return (offsetMs, estimatedLengthMs, channels, reused);
+                }
+            }
+            float[] trimmedSamples = GC.AllocateUninitializedArray<float>(remainingCount);
+            Array.Copy(source, skipCount, trimmedSamples, 0, remainingCount);
+
             for (int i = 0; i < fadeinFrames && i * channels < remainingCount; i++) {
                 float gain = (float)i / fadeinFrames;
                 for (int j = 0; j < channels; j++) {
                     trimmedSamples[i * channels + j] *= gain;
                 }
             }
-            int fadeoutFrames = (int)(project.timeAxis.MsBetweenTickPos(End - fadeout, End) * sampleRate / 1000);
             for (int i = 0; i < fadeoutFrames && i * channels < remainingCount; i++) {
                 float gain = (float)i / fadeoutFrames;
                 for (int j = 0; j < channels; j++) {
@@ -751,7 +587,23 @@ namespace OpenUtau.Core.Ustx {
                     }
                 }
             }
+            lock (trimLockObj) {
+                // Weak: the mixer keeps the copy alive while it uses it; the part does not
+                // hold an extra copy of the audio on its own.
+                lastTrim = new TrimCache(key, new WeakReference<float[]>(trimmedSamples));
+            }
             return (offsetMs, estimatedLengthMs, channels, trimmedSamples);
         }
+
+        private readonly record struct TrimKey(float[] samples, int skipCount, int count, int channels, int fadeinFrames, int fadeoutFrames) {
+            public bool Equals(TrimKey other) => ReferenceEquals(samples, other.samples)
+                && skipCount == other.skipCount && count == other.count && channels == other.channels
+                && fadeinFrames == other.fadeinFrames && fadeoutFrames == other.fadeoutFrames;
+            public override int GetHashCode() => HashCode.Combine(skipCount, count, channels, fadeinFrames, fadeoutFrames);
+        }
+        private sealed record TrimCache(TrimKey key, WeakReference<float[]> pcm);
+        private readonly object trimLockObj = new object();
+        private TrimCache lastTrim;
+
     }
 }

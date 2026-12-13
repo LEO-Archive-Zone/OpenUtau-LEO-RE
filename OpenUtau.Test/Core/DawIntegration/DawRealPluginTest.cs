@@ -71,11 +71,10 @@ namespace OpenUtau.Core.DawIntegration {
             string? directory = Environment.GetEnvironmentVariable("OPENUTAU_BRIDGE_DISCOVERY");
             if (string.IsNullOrEmpty(directory)) {
                 // Opt-in live test: needs a running bridge-host publishing its discovery file.
-                // Fork uses xunit 2.9.2 (not v3); Assert.Skip is unavailable — early-return instead.
-                Serilog.Log.Information(
-                    "DawRealPluginTest skipped: set OPENUTAU_BRIDGE_DISCOVERY to a running " +
-                    "bridge-host's discovery directory to run this live handshake test.");
-                return;
+                // xUnit v3's runtime skip keeps CI unaffected without disguising the skip as a pass.
+                Assert.Skip(
+                    "Set OPENUTAU_BRIDGE_DISCOVERY to a running bridge-host's discovery " +
+                    "directory to run this live handshake test.");
             }
             Assert.True(Directory.Exists(directory), $"No such directory: {directory}");
 

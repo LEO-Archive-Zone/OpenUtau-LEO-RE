@@ -29,7 +29,7 @@ namespace OpenUtau.Core.Pipeline {
             }
 
             string? previousSingerPath = Preferences.Default.AdditionalSingerPath;
-            bool previousMerge = Preferences.Default.DiffSingerMergeOverlappingPhrases;
+            bool previousMerge = Preferences.Default.DiffSingerMergeNearbyPhrases;
             try {
                 Preferences.Default.AdditionalSingerPath = singersRoot!;
                 SingerManager.Inst.SearchAllSingers();
@@ -45,20 +45,20 @@ namespace OpenUtau.Core.Pipeline {
 
                 // A gap inside the padding: merged only while the toggle is on.
                 var inside = BuildPart(singer, renderer, (headMs + tailMs) / 2);
-                Preferences.Default.DiffSingerMergeOverlappingPhrases = false;
+                Preferences.Default.DiffSingerMergeNearbyPhrases = false;
                 Assert.Equal(2, CountPhrases(inside));
-                Preferences.Default.DiffSingerMergeOverlappingPhrases = true;
+                Preferences.Default.DiffSingerMergeNearbyPhrases = true;
                 Assert.Equal(1, CountPhrases(inside));
 
                 // A gap wider than the padding: split either way.
                 var outside = BuildPart(singer, renderer, (headMs + tailMs) * 2);
-                Preferences.Default.DiffSingerMergeOverlappingPhrases = false;
+                Preferences.Default.DiffSingerMergeNearbyPhrases = false;
                 Assert.Equal(2, CountPhrases(outside));
-                Preferences.Default.DiffSingerMergeOverlappingPhrases = true;
+                Preferences.Default.DiffSingerMergeNearbyPhrases = true;
                 Assert.Equal(2, CountPhrases(outside));
             } finally {
                 Preferences.Default.AdditionalSingerPath = previousSingerPath;
-                Preferences.Default.DiffSingerMergeOverlappingPhrases = previousMerge;
+                Preferences.Default.DiffSingerMergeNearbyPhrases = previousMerge;
             }
         }
 

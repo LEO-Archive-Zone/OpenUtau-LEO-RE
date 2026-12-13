@@ -41,37 +41,59 @@ namespace OpenUtau.Classic.Hifisampler {
         public static int FrameCount(int n, int hop) => n < hop ? 0 : 1 + (n - hop) / hop;
 
         /// <summary>The mel magnitudes (before log) of y, [frame][mel]. speed is always 1 in hifisampler.</summary>
+        /// <remarks>
+        /// torch.stft(center=False) of y reflect-padded by (win - hop) / 2 and (win - hop + 1) / 2,
+        /// times the mel basis. LEO 0.3.83: each frame reads y with reflected edges and goes from
+        /// the FFT straight into its mel row, instead of a double copy of y, a padded copy and a
+        /// full magnitude row per frame (about eight times the mel itself); same arithmetic, so
+        /// the same floats.
+        /// </remarks>
         public float[][] Compute(float[] y, double keyShift) {
+            if (y.Length == 0) {
+                throw new ArgumentException("Cannot reflect-pad an empty signal.");
+            }
             double factor = Math.Pow(2, keyShift / 12);
             int nfftNew = (int)Math.Round(nfft * factor, MidpointRounding.ToEven);
             int winSizeNew = (int)Math.Round(winSize * factor, MidpointRounding.ToEven);
             int hop = hopLength;
 
-            var x = new double[y.Length];
-            for (int i = 0; i < y.Length; i++) {
-                x[i] = y[i];
-            }
-            var padded = HifiArray.ReflectPad(x, (winSizeNew - hop) / 2, (winSizeNew - hop + 1) / 2);
-            var spec = HifiStft.Magnitude(padded, nfftNew, hop, HifiStft.HannWindow(winSizeNew));
+            int left = (winSizeNew - hop) / 2;
+            int paddedLength = left + y.Length + (winSizeNew - hop + 1) / 2;
+            int frames = paddedLength < nfftNew ? 0 : 1 + (paddedLength - nfftNew) / hop;
+            var window = HifiStft.PadWindow(HifiStft.HannWindow(winSizeNew), nfftNew);
 
             int size = nfft / 2 + 1;
             double binScale = keyShift != 0 ? (double)winSize / winSizeNew : 1.0;
             var basis = HifiMelBasis.Get(sampleRate, nfft, nMels, fmin, fmax);
-            var mel = new float[spec.Length][];
-            System.Threading.Tasks.Parallel.For(0, spec.Length, m => {
-                var row = spec[m];
-                int bins = Math.Min(size, row.Length);  // missing bins are zero-padded
+            var mel = new float[frames][];
+            System.Threading.Tasks.Parallel.For(0, frames, () => FrameScratch.Rent(nfftNew, winSizeNew, window), (m, _, s) => {
+                // Frame m of the reflect-padded signal, in y's samples.
+                int start = m * hop - left;
+                var frame = s.frame;
+                if (start >= 0 && start + nfftNew <= y.Length) {
+                    for (int i = 0; i < nfftNew; i++) {
+                        frame[i] = y[start + i] * window[i];
+                    }
+                } else {
+                    for (int i = 0; i < nfftNew; i++) {
+                        int j = start + i;
+                        frame[i] = (j >= 0 && j < y.Length ? y[j] : y[HifiArray.ReflectIndex(j, y.Length)]) * window[i];
+                    }
+                }
+                s.dft.Forward(frame, s.bins);
+                int bins = Math.Min(size, s.bins.Length);  // missing bins are zero-padded
                 var outRow = new float[nMels];
                 for (int b = 0; b < nMels; b++) {
                     var weights = basis[b];
                     double sum = 0;
                     for (int k = 0; k < bins; k++) {
-                        sum += weights[k] * (row[k] * binScale);
+                        sum += weights[k] * ((float)s.bins[k].Magnitude * binScale);
                     }
                     outRow[b] = (float)sum;
                 }
                 mel[m] = outRow;
-            });
+                return s;
+            }, FrameScratch.Return);
             return mel;
         }
 
@@ -87,10 +109,6 @@ namespace OpenUtau.Classic.Hifisampler {
             }
             if (frames == 0 || keyShifts.All(k => k == keyShifts[0])) {
                 return Compute(y, frames == 0 ? 0 : keyShifts[0]);
-            }
-            var x = new double[y.Length];
-            for (int i = 0; i < y.Length; i++) {
-                x[i] = y[i];
             }
             int hop = hopLength;
             int size = nfft / 2 + 1;
@@ -109,7 +127,7 @@ namespace OpenUtau.Classic.Hifisampler {
                 int start = m * hop - (winSizeNew - hop) / 2;
                 for (int i = 0; i < nfftNew; i++) {
                     int j = start + i;
-                    s.frame[i] = (j >= 0 && j < x.Length ? x[j] : x[HifiArray.ReflectIndex(j, x.Length)]) * s.window[i];
+                    s.frame[i] = (j >= 0 && j < y.Length ? y[j] : y[HifiArray.ReflectIndex(j, y.Length)]) * s.window[i];
                 }
                 s.dft.Forward(s.frame, s.bins);
                 int bins = Math.Min(size, s.bins.Length);  // missing bins are zero-padded
@@ -142,6 +160,37 @@ namespace OpenUtau.Classic.Hifisampler {
                 Array.Copy(HifiStft.HannWindow(winSize), 0, window, (nfft - winSize) / 2, winSize);
                 frame = new double[nfft];
                 bins = new System.Numerics.Complex[nfft / 2 + 1];
+                this.winSize = winSize;
+            }
+
+            /// <summary>With a window already padded to nfft.</summary>
+            FrameScratch(int nfft, int winSize, double[] paddedWindow) {
+                dft = new HifiRealDft(nfft);
+                window = paddedWindow;
+                frame = new double[nfft];
+                bins = new System.Numerics.Complex[nfft / 2 + 1];
+                this.winSize = winSize;
+            }
+
+            readonly int winSize;
+
+            // One spare per thread: a note's analysis runs many Parallel.For workers, each of which
+            // would otherwise build its FFT tables again. One per thread keeps the memory bounded
+            // whatever FFT sizes the gender curve asks for.
+            [ThreadStatic] static FrameScratch? spare;
+
+            /// <summary>This thread's spare when it has the same sizes, otherwise a new one.</summary>
+            public static FrameScratch Rent(int nfft, int winSize, double[] paddedWindow) {
+                var s = spare;
+                if (s != null && s.frame.Length == nfft && s.winSize == winSize) {
+                    spare = null;
+                    return s;
+                }
+                return new FrameScratch(nfft, winSize, paddedWindow);
+            }
+
+            public static void Return(FrameScratch s) {
+                spare = s;
             }
         }
 

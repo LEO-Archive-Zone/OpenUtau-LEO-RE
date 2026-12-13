@@ -1,13 +1,14 @@
-using System;
+﻿using System;
 using System.Linq;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
-    partial class LyricsViewModel : ViewModelBase {
+   public partial class LyricsViewModel : ViewModelBase {
         [Reactive] public partial string? Text { get; set; } = string.Empty;
         [Reactive] public partial int CurrentCount { get; set; }
         [Reactive] public partial int TotalCount { get; set; }

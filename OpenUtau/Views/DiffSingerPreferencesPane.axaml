@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl x:CompileBindings="False" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -83,20 +83,6 @@
         <Separator Classes="workspacePanelSectionDivider"/>
 
         <Expander Classes="workspacePanelSectionExpander" IsExpanded="True"
-                  Header="{DynamicResource prefs.diffsinger.section.voicecolor}">
-          <StackPanel Classes="diffSingerSectionContent">
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{DynamicResource prefs.voicecolormax.default}"
-                         ToolTip.Tip="{DynamicResource prefs.voicecolormax.hint}"/>
-              <c:WorkspacePanelTextBox Classes="workspacePanelTextBox" Grid.Column="1" Width="72"
-                                       Text="{Binding VoiceColorCurveMaxText}"
-                                       VerticalAlignment="Center" HorizontalAlignment="Right"/>
-            </Grid>
-          </StackPanel>
-        </Expander>
-        <Separator Classes="workspacePanelSectionDivider"/>
-
-        <Expander Classes="workspacePanelSectionExpander" IsExpanded="True"
                   Header="{DynamicResource prefs.diffsinger.section.renderquality}">
           <StackPanel Classes="diffSingerSectionContent">
             <TextBlock Classes="prefSubgroupTitle"
@@ -142,11 +128,6 @@
               <TextBlock Text="{DynamicResource prefs.rendering.diffsingervariancelocalpitchpatch}"/>
               <ToggleSwitch IsChecked="{Binding DiffSingerVarianceLocalPitchPatch}"/>
             </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto" IsEnabled="{Binding DiffSingerTensorCache}"
-                  ToolTip.Tip="{DynamicResource prefs.rendering.diffsingeracousticlocalretake.hint}">
-              <TextBlock Text="{DynamicResource prefs.rendering.diffsingeracousticlocalretake}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerAcousticLocalRetake}"/>
-            </Grid>
           </StackPanel>
         </Expander>
         <Separator Classes="workspacePanelSectionDivider"/>
@@ -154,37 +135,17 @@
         <Expander Classes="workspacePanelSectionExpander" IsExpanded="True"
                   Header="{DynamicResource prefs.diffsinger.section.pitch}">
           <StackPanel Classes="diffSingerSectionContent">
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.pitchsourcesinger.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.pitchsourcesinger}"/>
-              <c:WorkspacePanelComboBox Classes="workspacePanelCombo" Grid.Column="1" MinWidth="160" MaxWidth="240"
-                                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        ItemsSource="{Binding DiffSingerPitchSourceOptions}"
-                                        SelectedItem="{Binding DiffSingerPitchSourceSinger}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.phonemevarianceremap.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.phonemevarianceremap}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerPhonemeVarianceRemap}"/>
-            </Grid>
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{DynamicResource prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate}"/>
               <ToggleSwitch IsChecked="{Binding DiffSingerUnvoicedConsonantAcousticF0Interpolate}"/>
             </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerUnvoicedConsonantAcousticF0Interpolate}">
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{DynamicResource prefs.rendering.diffsingershowacousticf0patchpreview}"/>
               <ToggleSwitch IsChecked="{Binding DiffSingerShowAcousticF0PatchPreview}"/>
             </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  ToolTip.Tip="{DynamicResource prefs.rendering.diffsingeracousticflatpitch.hint}">
-              <TextBlock Text="{DynamicResource prefs.rendering.diffsingeracousticflatpitch}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerAcousticFlatPitch}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  ToolTip.Tip="{DynamicResource prefs.rendering.diffsingeracousticf0zero.hint}">
-              <TextBlock Text="{DynamicResource prefs.rendering.diffsingeracousticf0zero}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerAcousticF0ZeroEnabled}"/>
+            <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
+              <TextBlock Text="{DynamicResource prefs.rendering.diffsingerpitchlocalretaking}"/>
+              <ToggleSwitch IsChecked="{Binding DiffSingerLocalRetaking}"/>
             </Grid>
           </StackPanel>
         </Expander>
@@ -196,46 +157,6 @@
             <Grid Classes="prefRow" ColumnDefinitions="*,Auto">
               <TextBlock Text="{DynamicResource prefs.diffsinger.renderphraseboundaries}"/>
               <ToggleSwitch IsChecked="{Binding DiffSingerShowRenderPhraseBoundaries}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.smartmerge.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.smartmerge}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerSmartMerge}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerSmartMerge}"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.smartmerge.boundaries.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.smartmerge.boundaries}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerSmartMergeBoundaries}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerManualMergeToggleEnabled}"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.mergeoverlappingphrases.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.mergeoverlappingphrases}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerMergeOverlappingPhrases}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerManualMergeControlsEnabled}"
-                  ToolTip.Tip="{DynamicResource prefs.diffsinger.mergegapextra.hint}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.mergegapextra}"/>
-              <c:WorkspacePanelComboBox Classes="workspacePanelCombo" Grid.Column="1" Width="120"
-                                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        ItemsSource="{Binding DiffSingerMergeGapExtraLabels}"
-                                        SelectedIndex="{Binding DiffSingerMergeGapExtraIndex}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerManualMergeControlsEnabled}"
-                  ToolTip.Tip="{DynamicResource prefs.rendering.mergephrases}">
-              <TextBlock Text="{DynamicResource prefs.rendering.mergephrases}"/>
-              <c:WorkspacePanelComboBox Classes="workspacePanelCombo" Grid.Column="1" Width="120"
-                                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        ItemsSource="{Binding MergePhrasesSecs}"
-                                        SelectedIndex="{Binding MergePhrasesSecIndex}"/>
-            </Grid>
-            <Grid Classes="prefRow" ColumnDefinitions="*,Auto"
-                  IsEnabled="{Binding DiffSingerPhonemeVarianceRemap}">
-              <TextBlock Text="{DynamicResource prefs.diffsinger.showphonemevarianceremappreview}"/>
-              <ToggleSwitch IsChecked="{Binding DiffSingerShowPhonemeVarianceRemapPreview}"/>
             </Grid>
           </StackPanel>
         </Expander>

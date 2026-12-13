@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -34,8 +34,6 @@ namespace OpenUtau.Core.DiffSinger
 
         string defaultPause = "SP";
         protected virtual string GetDictionaryName()=>"dsdict.yaml";
-        /// <summary>Dedicated dictionary file this phonemizer prefers (e.g. dsdict-en.yaml).</summary>
-        public string GetRequiredDictionaryFileName() => GetDictionaryName();
         public virtual string GetLangCode()=>String.Empty;//The language code of the language the phonemizer is made for
 
         private bool _singerLoaded;
@@ -118,18 +116,17 @@ namespace OpenUtau.Core.DiffSinger
             //Load models
             var linguisticModelPath = Path.Join(rootPath, dsConfig.linguistic);
             try {
-                var linguisticModelBytes = File.ReadAllBytes(linguisticModelPath);
-                linguisticHash = XXH64.DigestOf(linguisticModelBytes);
-                linguisticModel = new InferenceSession(linguisticModelBytes);
+                // LEO 0.3.83: hash by streaming, onnxruntime opens the file (see ModelFileHash).
+                linguisticHash = ModelFileHash.Of(linguisticModelPath);
+                linguisticModel = new InferenceSession(linguisticModelPath);
             } catch (Exception e) {
                 Log.Error(e, $"failed to load linguistic model from {linguisticModelPath}");
                 throw new Exception($"Failed to load {linguisticModelPath}", e);
             }
             var durationModelPath = Path.Join(rootPath, dsConfig.dur);
             try {
-                var durationModelBytes = File.ReadAllBytes(durationModelPath);
-                durationHash = XXH64.DigestOf(durationModelBytes);
-                durationModel = new InferenceSession(durationModelBytes);
+                durationHash = ModelFileHash.Of(durationModelPath);
+                durationModel = new InferenceSession(durationModelPath);
             } catch (Exception e) {
                 Log.Error(e, $"failed to load duration model from {durationModelPath}");
                 throw new Exception($"Failed to load {durationModelPath}", e);
@@ -144,30 +141,26 @@ namespace OpenUtau.Core.DiffSinger
             var g2ps = new List<IG2p>();
             var dictionaryNames = new string[] {GetDictionaryName(), "dsdict.yaml"};
             // Load dictionary from singer folder.
-            G2pDictionary.Builder g2pBuilder = new G2pDictionary.Builder();
-            bool dictFound = false;
+            // LEO 0.3.83: parsed once and shared (with SP and AP as vowels), see DsDictionaryCache.
+            G2pDictionary dictionary = null;
             foreach(var dictionaryName in dictionaryNames){
                 string dictionaryPath = Path.Combine(rootPath, dictionaryName);
                 if (File.Exists(dictionaryPath)) {
                     try {
-                        g2pBuilder.Load(File.ReadAllText(dictionaryPath)).Build();
+                        dictionary = DsDictionaryCache.Load(dictionaryPath);
                     } catch (Exception e) {
                         Log.Error(e, $"Failed to load {dictionaryPath}");
                         throw;
                     }
-                    dictFound = true;
                     break;
                 }
             }
-            if(!dictFound){
+            if(dictionary == null){
                 var triedPaths = string.Join(", ", dictionaryNames.Select(n => Path.Combine(rootPath, n)));
                 throw new FileNotFoundException(
                     $"No dictionary file found. Tried: {triedPaths}");
             }
-            //SP and AP should always be vowel
-            g2pBuilder.AddSymbol("SP", true);
-            g2pBuilder.AddSymbol("AP", true);
-            g2ps.Add(g2pBuilder.Build());
+            g2ps.Add(dictionary);
             return new G2pFallbacks(g2ps.ToArray());
         }
 
@@ -175,35 +168,6 @@ namespace OpenUtau.Core.DiffSinger
         //Only valid after the phoneme list has been loaded in SetSinger.
         protected bool IsPhonemeSupported(string symbol) {
             return phonemeTokens != null && phonemeTokens.ContainsKey(symbol);
-        }
-
-        /// <summary>
-        /// True when the phone is a vowel (or SP/AP). Glides count as non-vowels.
-        /// Accepts optional lang-prefixed forms like "en/aa".
-        /// </summary>
-        public bool IsVowelPhone(string phone) {
-            if (string.IsNullOrEmpty(phone) || g2p == null) {
-                return false;
-            }
-            if (IsVowelPhoneSymbol(phone)) {
-                return true;
-            }
-            int slash = phone.IndexOf('/');
-            if (slash >= 0 && slash < phone.Length - 1) {
-                return IsVowelPhoneSymbol(phone.Substring(slash + 1));
-            }
-            var langCode = GetLangCode();
-            if (!string.IsNullOrEmpty(langCode)) {
-                return IsVowelPhoneSymbol(langCode + "/" + phone);
-            }
-            return false;
-        }
-
-        bool IsVowelPhoneSymbol(string symbol) {
-            if (symbol == "SP" || symbol == "AP") {
-                return true;
-            }
-            return g2p.IsVowel(symbol);
         }
 
         //Check if the phoneme is supported. If unsupported, return an empty string.
@@ -334,6 +298,11 @@ namespace OpenUtau.Core.DiffSinger
             return wordPhonemes;
         }
 
+        int framesBetweenTickPos(double tickPos1, double tickPos2) {
+            return (int)(timeAxis.TickPosToMsPos(tickPos2)/frameMs) 
+                - (int)(timeAxis.TickPosToMsPos(tickPos1)/frameMs);
+        }
+
         public static IEnumerable<double> CumulativeSum(IEnumerable<double> sequence, double start = 0) {
             double sum = start;
             foreach (var item in sequence) {
@@ -432,14 +401,9 @@ namespace OpenUtau.Core.DiffSinger
             var word_div = phrasePhonemes.Take(phrasePhonemes.Count-1)
                 .Select(n => (Int64)n.Phonemes.Count)
                 .ToArray();
-            // Frame budgets must use the same cumulative rounding as the training data
-            // (round(cumsum(ms) / frame + 0.5)), not floor(end) - floor(start).
-            var wordDurMs = phrasePhonemes
-                .Zip(phrasePhonemes.Skip(1),
-                    (a, b) => timeAxis.TickPosToMsPos(b.Position) - timeAxis.TickPosToMsPos(a.Position))
-                .ToArray();
-            var word_dur = DiffSingerUtils.DurationsMsToFrames(wordDurMs, frameMs)
-                .Select(x => (long)x)
+            //Pairwise(phrasePhonemes)
+            var word_dur = phrasePhonemes
+                .Zip(phrasePhonemes.Skip(1), (a, b) => (long)framesBetweenTickPos(a.Position, b.Position))
                 .ToArray();
             //Call Diffsinger Linguistic Encoder model
             var linguisticInputs = new List<NamedOnnxValue>();
@@ -462,12 +426,6 @@ namespace OpenUtau.Core.DiffSinger
                     .Reshape(new int[] { 1, langIdByPhone.Length });
                 linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("languages", langIdTensor));
             }
-            DiffSingerOnnxExtras.FillMissingInputs(linguisticModel, linguisticInputs, new DiffSingerOnnxFillContext {
-                Tokens = tokens,
-                BlendLength = tokens.Length,
-                HiddenSize = dsConfig.hiddenSize,
-                MelBins = dsConfig.num_mel_bins,
-            });
             Onnx.VerifyInputNames(linguisticModel, linguisticInputs);
             var linguisticCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(linguisticHash, linguisticInputs)
@@ -516,12 +474,6 @@ namespace OpenUtau.Core.DiffSinger
                 var spkEmbedTensor = speakerEmbedManager.PhraseSpeakerEmbedByPhone(speakersByPhone);
                 durationInputs.Add(NamedOnnxValue.CreateFromTensor("spk_embed", spkEmbedTensor));
             }
-            DiffSingerOnnxExtras.FillMissingInputs(durationModel, durationInputs, new DiffSingerOnnxFillContext {
-                Tokens = tokens,
-                EncoderOut = encoder_out,
-                HiddenSize = dsConfig.hiddenSize,
-                MelBins = dsConfig.num_mel_bins,
-            });
             Onnx.VerifyInputNames(durationModel, durationInputs);
             var durationCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(durationHash, durationInputs)

@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:OpenUtau.App.ViewModels"
+             xmlns:c="using:OpenUtau.App.Controls"
              mc:Ignorable="d" d:DesignWidth="280" d:DesignHeight="400"
              x:Class="OpenUtau.App.Controls.SingerFlyout"
              x:DataType="vm:SingerFlyoutViewModel">
@@ -245,7 +246,7 @@
                  Text="{DynamicResource tracks.nosinger}"/>
       <!-- overlay from the start so the first frame is never classic (ApplyScrollViewer also sets it). -->
       <ScrollViewer Name="TileScroller" IsVisible="{Binding !IsEmpty}"
-                    Classes="workspaceScroll workspaceDockPanelScroll tightOverlayInset overlay fastWheelScroll"
+                    Classes="workspaceScroll workspaceDockPanelScroll tightOverlayInset overlay"
                     HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                     AllowAutoHide="False">
         <!-- Panel swapped in code: StackPanel (list) or WrapPanel Vertical (expanded + horizontal scroll). -->
@@ -277,6 +278,11 @@
                       <Path/>
                     </Border>
                   </Panel>
+                  <!-- 2.1.577: Lunai's "apply to all selected tracks" button (Ctrl+click on a tile does the same). -->
+                  <c:ApplyToAllTracksButton DockPanel.Dock="Right" Width="16" Height="16" Margin="2,0,0,0"
+                                            VerticalAlignment="Center" IsVisible="{Binding !IsMissing}"
+                                            ToolTip.Tip="{DynamicResource tracks.singer.applytoalltracks.tooltip}"
+                                            Click="ApplyToAllClicked"/>
                   <TextBlock Margin="6,0,2,0" Text="{Binding Name}"
                              TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                 </DockPanel>

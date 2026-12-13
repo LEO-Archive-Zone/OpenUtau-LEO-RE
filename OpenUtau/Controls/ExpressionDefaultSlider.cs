@@ -11,13 +11,14 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenUtau.App.ViewModels;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
-        /// <summary>
-        /// Slider for project/track expression default with a white track highlight for playhead deviation.
-        /// Track layers (bottom → top): dim track → accent fill → white deviation → thumb.
-        /// </summary>
-        public class ExpressionDefaultSlider : UserControl {
+    /// <summary>
+    /// Slider for project expression default with a white track highlight for playhead deviation.
+    /// Track layers (bottom → top): dim track → white deviation → accent fill → thumb.
+    /// </summary>
+    public class ExpressionDefaultSlider : UserControl {
         public static readonly StyledProperty<ExpressionDefaultItem?> ItemProperty =
             AvaloniaProperty.Register<ExpressionDefaultSlider, ExpressionDefaultItem?>(nameof(Item));
 
@@ -47,19 +48,19 @@ namespace OpenUtau.App.Controls {
                 Margin = new Thickness(HorizontalInset, 0),
                 ZIndex = 0,
             };
-            accentFill = new Border {
+            deviationBand = new Border {
                 Height = TrackHeight,
                 CornerRadius = new CornerRadius(TrackHeight / 2),
+                Background = Brushes.White,
                 IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 IsVisible = false,
                 ZIndex = 1,
             };
-            deviationBand = new Border {
+            accentFill = new Border {
                 Height = TrackHeight,
                 CornerRadius = new CornerRadius(TrackHeight / 2),
-                Background = Brushes.White,
                 IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -71,15 +72,14 @@ namespace OpenUtau.App.Controls {
                 Focusable = true,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
-                MinHeight = 18,
-                Height = 18,
+                MinHeight = 24,
                 Background = Brushes.Transparent,
                 ZIndex = 3,
             };
             var root = new Grid();
             root.Children.Add(trackBg);
-            root.Children.Add(accentFill);
             root.Children.Add(deviationBand);
+            root.Children.Add(accentFill);
             root.Children.Add(slider);
             Content = root;
 
@@ -90,14 +90,6 @@ namespace OpenUtau.App.Controls {
             SizeChanged += (_, _) => UpdateBands();
             AttachedToVisualTree += (_, _) => UpdateBands();
             ToolTip.SetTip(this, ThemeManager.GetString("workspace.panel.expressions.resettooltip"));
-            DataContextChanged += (_, _) => SyncResetTooltip();
-        }
-
-        void SyncResetTooltip() {
-            var vm = FindViewModel();
-            if (vm != null && !string.IsNullOrEmpty(vm.ResetTooltip)) {
-                ToolTip.SetTip(this, vm.ResetTooltip);
-            }
         }
 
         ExpressionDefaultsViewModel? FindViewModel() {
@@ -133,10 +125,8 @@ namespace OpenUtau.App.Controls {
                     x => x.Min,
                     x => x.Max,
                     x => x.PlayheadValue,
-                    x => x.ShowPlayheadMarker,
-                    x => x.HasTrackOverride)
+                    x => x.ShowPlayheadMarker)
                 .Subscribe(_ => Dispatcher.UIThread.Post(ApplyItemToSlider));
-            SyncResetTooltip();
             ApplyItemToSlider();
         }
 
@@ -186,7 +176,7 @@ namespace OpenUtau.App.Controls {
             }
             if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) {
                 editing = false;
-                FindViewModel()?.ResetSliderDefault(Item);
+                FindViewModel()?.ResetToFactoryDefault(Item);
                 e.Handled = true;
                 return;
             }
@@ -258,7 +248,7 @@ namespace OpenUtau.App.Controls {
 
             trackBg.Background = ResolveTrackBgBrush();
 
-            // White deviation sits above accent fill so leftward offsets stay visible.
+            // Accent always on top of white deviation.
             accentFill.Background = ResolveAccentBrush();
             accentFill.Width = Math.Max(0, trackWidth * tDefault);
             accentFill.Margin = new Thickness(HorizontalInset, 0, 0, 0);

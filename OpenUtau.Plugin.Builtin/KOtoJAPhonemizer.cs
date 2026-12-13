@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using OpenUtau.Api;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 using static OpenUtau.Core.KoreanPhonemizerUtil;
 
@@ -895,7 +896,7 @@ namespace OpenUtau.Plugin.Builtin {
             }
         }
         private string ToHiragana(string romaji) {
-            var hiragana = WanaKana.ToHiragana(romaji);
+            var hiragana = KanaRomaji.ToHiragana(romaji);
             hiragana = hiragana.Replace("ゔ", "ヴ");
             return hiragana;
         }

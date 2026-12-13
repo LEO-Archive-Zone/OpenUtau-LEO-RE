@@ -29,8 +29,6 @@ namespace OpenUtau.Core.DiffSinger
 
         public float FrameMs => frameMs;
         public bool UseExpr => dsConfig.use_expr;
-        internal IReadOnlyDictionary<string, int> PhonemeTokenTable => phonemeTokens;
-        internal IG2p G2p => g2p;
 
         public DsPitch(string rootPath)
         {
@@ -69,9 +67,9 @@ namespace OpenUtau.Core.DiffSinger
                 throw new Exception("Configuration key \"linguistic\" is null.");
             }
             var linguisticModelPath = Path.Join(rootPath, dsConfig.linguistic);
-            var linguisticModelBytes = File.ReadAllBytes(linguisticModelPath);
-            linguisticHash = XXH64.DigestOf(linguisticModelBytes);
-            linguisticModel = Onnx.getInferenceSession(linguisticModelBytes);
+            // LEO 0.3.83: hash by streaming, onnxruntime opens the file (see ModelFileHash).
+            linguisticHash = ModelFileHash.Of(linguisticModelPath);
+            linguisticModel = Onnx.getInferenceSession(linguisticModelPath);
             var pitchModelPath = Path.Join(rootPath, dsConfig.pitch);
             pitchModel = Onnx.getInferenceSession(pitchModelPath);
             frameMs = 1000f * dsConfig.hop_size / dsConfig.sample_rate;
@@ -86,11 +84,8 @@ namespace OpenUtau.Core.DiffSinger
                 throw new Exception($"File not found: {file}");
             }
             try {
-                var g2pBuilder = G2pDictionary.NewBuilder().Load(File.ReadAllText(file));
-                //SP and AP should always be vowel
-                g2pBuilder.AddSymbol("SP", true);
-                g2pBuilder.AddSymbol("AP", true);
-                return g2pBuilder.Build();
+                // LEO 0.3.83: parsed once and shared (with SP and AP as vowels), see DsDictionaryCache.
+                return DsDictionaryCache.Load(file);
             } catch (Exception e) {
                 throw new Exception($"Failed to load {file}", e);
             }
@@ -112,53 +107,32 @@ namespace OpenUtau.Core.DiffSinger
             return token;
         }
         
-        public RenderPitchResult Process(
-            RenderPhrase phrase,
-            double? pitchStepsOverride = null,
-            bool fastRealtime = false,
-            HashSet<int>? retakeNoteIndexes = null,
-            float[]? existingPitch = null,
-            uint? noiseSeed = null,
-            Func<string, string>? remapPhoneme = null) {
-            string Map(string p) => remapPhoneme != null ? remapPhoneme(p) : p;
-            // Reuse one mapper for vowel-like checks when remapping Classic/foreign phones.
-            DiffSingerPhonemeMapper? remapVowelHint = remapPhoneme != null
-                ? DiffSingerPhonemeMapper.ForPitch(this)
-                : null;
-
-            var startMs = DiffSingerUtils.PitchInferenceStartMs(
-                phrase, DiffSingerUtils.GetHeadMs(frameMs));
+        public RenderPitchResult Process(RenderPhrase phrase, double? pitchStepsOverride = null, bool fastRealtime = false, HashSet<int>? retakeNoteIndexes = null, float[]? existingPitch = null){
+            var startMs = phrase.phones[0].positionMs - DiffSingerUtils.GetHeadMs(frameMs);
             int headFrames = DiffSingerUtils.headFrames;
             int tailFrames = DiffSingerUtils.tailFrames;
-            //Check if all (possibly remapped) phonemes are defined in dsdict.yaml (for their types)
+            //Check if all phonemes are defined in dsdict.yaml (for their types)
             foreach (var phone in phrase.phones) {
-                var mapped = Map(phone.phoneme);
-                if (!g2p.IsValidSymbol(mapped)) {
+                if (!g2p.IsValidSymbol(phone.phoneme)) {
                     throw new InvalidDataException(
-                        $"Type definition of symbol \"{mapped}\" (from \"{phone.phoneme}\") not found. Consider adding it to dsdict.yaml of the pitch predictor.");
+                        $"Type definition of symbol \"{phone.phoneme}\" not found. Consider adding it to dsdict.yaml of the pitch predictor.");
                 }
             }
             //Linguistic Encoder
             var linguisticInputs = new List<NamedOnnxValue>();
-            var segments = DiffSingerUtils.PaddedSegments(phrase, frameMs, headFrames, tailFrames)
-                .Select(s => (Phoneme: Map(s.Phoneme), s.DurationMs, s.PhoneIndex))
-                .ToList();
+            var segments = DiffSingerUtils.PaddedSegments(phrase, frameMs, headFrames, tailFrames);
             var tokens = segments.Select(x => (Int64)PhonemeTokenize(x.Phoneme)).ToArray();
             var ph_dur = DiffSingerUtils.PaddedPhoneDurations(phrase, frameMs, headFrames, tailFrames);
             int totalFrames = ph_dur.Sum();
-            Func<string, int?> tryBlendToken = p =>
-                phonemeTokens.TryGetValue(Map(p), out int tok) ? tok : null;
-            var segmentPhoneIndexes = segments.Select(s => s.PhoneIndex).ToArray();
-            var tokensB = DiffSingerPhonemeBlend.BuildTokensB(tokens, phrase.phones, segmentPhoneIndexes, tryBlendToken);
-            var tokenBlendWeights = DiffSingerPhonemeBlend.BuildTokenBlendWeights(
-                tokens, phrase.phones, segmentPhoneIndexes, tryBlendToken);
-            var frameBlendWeights = DiffSingerPhonemeBlend.ExpandToFrames(tokenBlendWeights, ph_dur);
+            // Head/tail padding and inter-phoneme gaps are silence: whatever the
+            // pitch model emits for those frames must not become curve points.
+            var voicedFrames = DiffSingerUtils.PaddedVoicedMask(segments, ph_dur);
             linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("tokens",
                 new DenseTensor<Int64>(tokens, new int[] { tokens.Length }, false)
                 .Reshape(new int[] { 1, tokens.Length })));
             if(dsConfig.predict_dur){
                 //if predict_dur is true, use word encode mode
-                var (word_div, word_dur) = DiffSingerUtils.WordDivAndDur(segments, ph_dur, g2p.IsVowel);
+                var (word_div, word_dur) = DiffSingerUtils.PaddedWordDivAndDur(phrase, ph_dur, g2p.IsVowel, frameMs, headFrames, tailFrames);
                 linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("word_div",
                     new DenseTensor<Int64>(word_div, new int[] { word_div.Length }, false)
                     .Reshape(new int[] { 1, word_div.Length })));
@@ -173,25 +147,15 @@ namespace OpenUtau.Core.DiffSinger
             }
             //Language id
             if(dsConfig.use_lang_id){
-                var langIdByPhone = segments
-                    .Select(s => s.PhoneIndex >= 0
-                        ? (long)languageIds.GetValueOrDefault(DiffSingerUtils.PhonemeLanguage(s.Phoneme), 0)
-                        : 0L)
-                    .ToArray();
+                var langIdByPhone = DiffSingerUtils.PaddedLanguageIds(
+                    phrase, frameMs, headFrames, tailFrames,
+                    phoneme => (long)languageIds.GetValueOrDefault(
+                        DiffSingerUtils.PhonemeLanguage(phoneme), 0));
                 var langIdTensor = new DenseTensor<Int64>(langIdByPhone, new int[] { langIdByPhone.Length }, false)
                     .Reshape(new int[] { 1, langIdByPhone.Length });
                 linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("languages", langIdTensor));
             }
 
-            DiffSingerOnnxExtras.FillMissingInputs(linguisticModel, linguisticInputs, new DiffSingerOnnxFillContext {
-                TotalFrames = totalFrames,
-                MelBins = dsConfig.num_mel_bins,
-                HiddenSize = dsConfig.hiddenSize,
-                Tokens = tokens,
-                TokensB = tokensB,
-                BlendWeights = tokenBlendWeights,
-                BlendLength = tokens.Length,
-            });
             Onnx.VerifyInputNames(linguisticModel, linguisticInputs);
             var linguisticCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(linguisticHash, linguisticInputs)
@@ -213,24 +177,85 @@ namespace OpenUtau.Core.DiffSinger
                 .First()
                 .AsTensor<bool>();
             
-            // Build the note timeline for the pitch predictor. Notes without
-            // phonemes (error notes, notes the phonemizer skipped) are left out:
-            // they own no frames in the phone timeline, so keeping their duration
-            // would shift every following note in the prediction.
-            // Lunai: keep Map/remapVowelHint rest detection for Classic→DS melody encoding.
-            var (note_dur, note_midi, note_rest, paddedToRealNoteIndex) =
-                DiffSingerUtils.PaddedNoteTimeline(phrase, startMs, frameMs, totalFrames, phoneme => {
-                    var m = Map(phoneme);
-                    if (m is "AP" or "SP" or "PAU" or "sil") {
-                        return false;
+            //Build note durations, inserting rest notes for gaps between notes
+            //that are bridged by ahead-of-time consonants in the same phrase
+            var noteDurMsList = new List<double>();
+            var noteMidiList = new List<float>();
+            var noteRestList = new List<bool>();
+            //paddedToRealNoteIndex is kept in lockstep with noteDurMsList so the retake
+            //frame mask can map each padded segment to the real note it belongs to.
+            //Gap-rest segments inserted below follow the preceding real note.
+            var paddedToRealNoteIndex = new List<int>();
+            //Head padding
+            noteDurMsList.Add(Math.Max(0, phrase.notes[0].positionMs - startMs));
+            noteMidiList.Add(phrase.notes[0].adjustedTone);
+            noteRestList.Add(true);
+            paddedToRealNoteIndex.Add(0);
+            double prevNoteEndMs = phrase.notes[0].positionMs;
+            for (int realIdx = 0; realIdx < phrase.notes.Length; realIdx++) {
+                var note = phrase.notes[realIdx];
+                double gapMs = note.positionMs - prevNoteEndMs;
+                if (gapMs > 0) {
+                    //Insert a rest note for the gap; associate it with the previous real note
+                    noteDurMsList.Add(gapMs);
+                    noteMidiList.Add(note.adjustedTone);
+                    noteRestList.Add(true);
+                    paddedToRealNoteIndex.Add(realIdx - 1);
+                }
+                noteDurMsList.Add(note.durationMs);
+                noteMidiList.Add(note.adjustedTone);
+                paddedToRealNoteIndex.Add(realIdx);
+                //Slur notes follow the previous note's rest status
+                if (note.lyric.StartsWith("+")) {
+                    noteRestList.Add(noteRestList[^1]);
+                } else {
+                    var phs = phrase.phones
+                        .SkipWhile(ph => ph.end <= note.position + 1)
+                        .TakeWhile(ph => ph.position < note.end - 1)
+                        .ToArray();
+                    bool isRest = phs.Length == 0
+                        || phs.All(ph => ph.phoneme == "AP" || ph.phoneme == "SP" || !g2p.IsVowel(ph.phoneme));
+                    noteRestList.Add(isRest);
+                }
+                prevNoteEndMs = note.positionMs + note.durationMs;
+            }
+            //Tail padding
+            noteDurMsList.Add(DiffSingerUtils.GetTailMs(frameMs));
+            noteMidiList.Add(phrase.notes[^1].adjustedTone);
+            noteRestList.Add(true);
+            paddedToRealNoteIndex.Add(phrase.notes.Length - 1);
+
+            //Set tone for each rest group using nearest non-rest note
+            var note_rest = noteRestList;
+            var note_midi = noteMidiList.ToArray();
+            if (note_rest.All(rest => rest)) {
+                Array.Fill(note_midi, 60f);
+            } else {
+                var restGroups = new List<Tuple<int, int>>();
+                for (var i = 0; i < note_rest.Count; ++i) {
+                    if (!note_rest[i]) continue;
+                    var j = i + 1;
+                    for (; j < note_rest.Count && note_rest[j]; ++j) { }
+                    restGroups.Add(new Tuple<int, int>(i, j));
+                    i = j;
+                }
+                foreach (var restGroup in restGroups) {
+                    if (restGroup.Item1 == 0) {
+                        Array.Fill(note_midi, note_midi[restGroup.Item2], 0, restGroup.Item2);
+                    } else if (restGroup.Item2 == note_rest.Count) {
+                        Array.Fill(note_midi, note_midi[restGroup.Item1 - 1], restGroup.Item1, note_rest.Count - restGroup.Item1);
+                    } else {
+                        int mid = (restGroup.Item1 + restGroup.Item2 + 1) / 2;
+                        Array.Fill(note_midi, note_midi[restGroup.Item1 - 1], restGroup.Item1, mid - restGroup.Item1);
+                        Array.Fill(note_midi, note_midi[restGroup.Item2], mid, restGroup.Item2 - mid);
                     }
-                    // Classic CV/kana may map to tokens that aren't g2p vowels as a whole
-                    // (e.g. "ka"); treat trailing/base vowels as voiced for melody encoding.
-                    if (remapVowelHint != null) {
-                        return remapVowelHint.IsVowelLike(m);
-                    }
-                    return g2p.IsVowel(m);
-                });
+                }
+            }
+
+            var note_dur = DiffSingerUtils.FitDurationSum(
+                    DiffSingerUtils.DurationsMsToFrames(noteDurMsList, frameMs),
+                    totalFrames)
+                .ToList();
             var pitch = Enumerable.Repeat(60f, totalFrames).ToArray();
             var retake = Enumerable.Repeat(true, totalFrames).ToArray();
             if (retakeNoteIndexes != null && existingPitch != null) {
@@ -246,8 +271,8 @@ namespace OpenUtau.Core.DiffSinger
                 new DenseTensor<float>(note_midi, new int[] { note_midi.Length }, false)
                 .Reshape(new int[] { 1, note_midi.Length })));
             pitchInputs.Add(NamedOnnxValue.CreateFromTensor("note_dur",
-                new DenseTensor<Int64>(note_dur.Select(x=>(Int64)x).ToArray(), new int[] { note_dur.Length }, false)
-                .Reshape(new int[] { 1, note_dur.Length })));
+                new DenseTensor<Int64>(note_dur.Select(x=>(Int64)x).ToArray(), new int[] { note_dur.Count }, false)
+                .Reshape(new int[] { 1, note_dur.Count })));
             pitchInputs.Add(NamedOnnxValue.CreateFromTensor("ph_dur",
                 new DenseTensor<Int64>(ph_dur.Select(x=>(Int64)x).ToArray(), new int[] { ph_dur.Length }, false)
                 .Reshape(new int[] { 1, ph_dur.Length })));
@@ -261,18 +286,7 @@ namespace OpenUtau.Core.DiffSinger
                 AddPitchSamplingInputs(pitchInputs, pitchStepsOverride.Value);
             } else {
                 var steps = Preferences.Default.DiffSingerStepsPitch;
-                if (dsConfig.useContinuousAcceleration) {
-                    pitchInputs.Add(NamedOnnxValue.CreateFromTensor("steps",
-                        new DenseTensor<long>(new long[] { steps }, new int[] { 1 }, false)));
-                } else {
-                    // find a largest integer speedup that are less than 1000 / steps and is a factor of 1000
-                    long speedup = Math.Max(1, 1000 / steps);
-                    while (1000 % speedup != 0 && speedup > 1) {
-                        speedup--;
-                    }
-                    pitchInputs.Add(NamedOnnxValue.CreateFromTensor("speedup",
-                        new DenseTensor<long>(new long[] { speedup }, new int[] { 1 }, false)));
-                }
+                AddPitchSamplingInputs(pitchInputs, steps);
             }
 
             //expressiveness
@@ -294,83 +308,43 @@ namespace OpenUtau.Core.DiffSinger
             //Speaker
             if(dsConfig.speakers != null) {
                 var speakerEmbedManager = getSpeakerEmbedManager();
-                // Foreign track singer (Classic/Enunu/Voicevox/other DiffSinger): ignore its CLR/suffixes.
-                var spkEmbedTensor = speakerEmbedManager.PhraseSpeakerEmbedByFrame(
-                    phrase, ph_dur, frameMs, totalFrames, headFrames, tailFrames,
-                    DiffSingerSpeakerEmbedManager.PitchVoiceColorAmountMax,
-                    useDefaultSpeakerOnly: remapPhoneme != null);
+                var spkEmbedTensor = speakerEmbedManager.PhraseSpeakerEmbedByFrame(phrase, ph_dur, frameMs, totalFrames, headFrames, tailFrames);
                 pitchInputs.Add(NamedOnnxValue.CreateFromTensor("spk_embed", spkEmbedTensor));
             }
 
             //Melody encoder
             if(dsConfig.use_note_rest) {
                 pitchInputs.Add(NamedOnnxValue.CreateFromTensor("note_rest",
-                new DenseTensor<bool>(note_rest, new int[] { note_rest.Length }, false)
-                .Reshape(new int[] { 1, note_rest.Length })));
+                new DenseTensor<bool>(note_rest.ToArray(), new int[] { note_rest.Count }, false)
+                .Reshape(new int[] { 1, note_rest.Count })));
             }
 
-            DiffSingerOnnxExtras.FillMissingInputs(pitchModel, pitchInputs, new DiffSingerOnnxFillContext {
-                TotalFrames = totalFrames,
-                MelBins = dsConfig.num_mel_bins,
-                HiddenSize = dsConfig.hiddenSize,
-                Tokens = tokens,
-                TokensB = tokensB,
-                BlendWeights = frameBlendWeights,
-                BlendLength = totalFrames,
-                EncoderOut = encoder_out,
-                NoiseStage = DiffSingerNoise.StagePitch,
-                // Manual Ctrl+R passes a fresh seed so each press is a new retake;
-                // live/auto paths keep phrase.hash for stable regeneration.
-                NoiseSeed = noiseSeed ?? (unchecked((uint)(phrase.hash & 0xFFFFFFFFUL)) | 1u),
-            });
             Onnx.VerifyInputNames(pitchModel, pitchInputs);
             var pitchOutputs = pitchModel.Run(pitchInputs);
             var pitch_out = pitchOutputs.First().AsTensor<float>().ToArray();
-            // Classic pitch-from-source only: SP/AP/gap frames as unvoiced avoid wild PITD
-            // diagonals across large Classic rests. DiffSinger tracks (Ctrl+R and
-            // Ctrl+Alt+Shift+R) leave voiced null so SP/AP and head/tail pads still
-            // receive generated pitch; remapPhoneme alone is not "Classic".
-            bool[]? voiced = remapPhoneme != null && phrase.singer is not DiffSingerSinger
-                ? BuildVoicedMask(segments, ph_dur)
-                : null;
-            var tickScratch = new int[totalFrames];
-            phrase.timeAxis.SampleMsToTickPos(startMs, frameMs, tickScratch.AsSpan());
-            var ticks = new float[totalFrames];
-            for (int i = 0; i < totalFrames; i++) {
-                ticks[i] = tickScratch[i] - phrase.position;
-            }
-            var pitchEnd = ticks[^1];
-            if (pitchEnd <= phrase.duration) {
-                return new RenderPitchResult {
-                    ticks = ticks.Append((float)phrase.duration + 1).ToArray(),
+            var pitchEnd = phrase.timeAxis.MsPosToTickPos(startMs + (totalFrames - 1) * frameMs) - phrase.position;
+            if(pitchEnd<=phrase.duration){
+                return new RenderPitchResult{
+                    ticks = Enumerable.Range(0,totalFrames)
+                    .Select(i=>(float)phrase.timeAxis.MsPosToTickPos(startMs + i*frameMs) - phrase.position)
+                    .Append((float)phrase.duration + 1)
+                    .ToArray(),
                     tones = pitch_out.Append(pitch_out[^1]).ToArray(),
                     retakeMask = retakeNoteIndexes != null ? retake.Append(retake[^1]).ToArray() : null,
-                    voiced = voiced != null ? voiced.Append(false).ToArray() : null,
+                    voiced = voicedFrames.Length > 0
+                        ? voicedFrames.Append(voicedFrames[^1]).ToArray()
+                        : voicedFrames,
                 };
-            } else {
-                return new RenderPitchResult {
-                    ticks = ticks,
+            }else{
+                return new RenderPitchResult{
+                    ticks = Enumerable.Range(0,totalFrames)
+                    .Select(i=>(float)phrase.timeAxis.MsPosToTickPos(startMs + i*frameMs) - phrase.position)
+                    .ToArray(),
                     tones = pitch_out,
                     retakeMask = retakeNoteIndexes != null ? retake : null,
-                    voiced = voiced,
+                    voiced = voicedFrames,
                 };
             }
-        }
-
-        static bool[] BuildVoicedMask(
-            List<(string Phoneme, double DurationMs, int PhoneIndex)> segments,
-            int[] phDur) {
-            var voiced = new bool[phDur.Sum()];
-            int frame = 0;
-            for (int i = 0; i < segments.Count && i < phDur.Length; i++) {
-                bool isVoiced = segments[i].PhoneIndex >= 0
-                    && segments[i].Phoneme is not ("SP" or "AP" or "PAU" or "sil");
-                int n = phDur[i];
-                for (int j = 0; j < n && frame < voiced.Length; j++, frame++) {
-                    voiced[frame] = isVoiced;
-                }
-            }
-            return voiced;
         }
 
         const int DiffusionTimesteps = 1000;

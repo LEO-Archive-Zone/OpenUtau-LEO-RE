@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+<title>OpenUtau-LEO</title>
+
+<defs>
+  <linearGradient id="ibg" gradientUnits="userSpaceOnUse" x1="94" y1="-4" x2="146" y2="244">
+    <stop offset="0" stop-color="#110B33"/>
+    <stop offset="0.30" stop-color="#2B1866"/>
+    <stop offset="0.52" stop-color="#6A2FA3"/>
+    <stop offset="0.72" stop-color="#B8468F"/>
+    <stop offset="0.88" stop-color="#F0784C"/>
+    <stop offset="1" stop-color="#FF9E58"/>
+  </linearGradient>
+  <linearGradient id="istem" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="168">
+    <stop offset="0" stop-color="#FFD27C"/>
+    <stop offset="1" stop-color="#FF8A47"/>
+  </linearGradient>
+  <radialGradient id="iglow">
+    <stop offset="0" stop-color="#FFE9A8" stop-opacity="0.75"/>
+    <stop offset="0.35" stop-color="#FFD27C" stop-opacity="0.25"/>
+    <stop offset="1" stop-color="#FFD27C" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="iclip"><rect width="240" height="240" rx="54"/></clipPath>
+</defs>
+<g clip-path="url(#iclip)">
+<rect width="240" height="240" fill="url(#ibg)"/>
+<circle cx="222" cy="18" r="1.1" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="178" cy="16" r="0.9" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="124" cy="14" r="1.0" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="228" cy="66" r="0.9" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="214" cy="110" r="0.8" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="190" cy="124" r="0.7" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="12" cy="98" r="0.9" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="56" cy="100" r="0.8" fill="#FFFFFF" opacity="0.55"/>
+<circle cx="100" cy="96" r="0.7" fill="#FFFFFF" opacity="0.55"/>
+<line x1="97.7" y1="72.2" x2="98.6" y2="55.8" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="98.6" y1="55.8" x2="88.3" y2="45.2" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="88.3" y1="45.2" x2="91.0" y2="32.9" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="91.0" y1="32.9" x2="110.4" y2="24.0" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="110.4" y1="24.0" x2="116.0" y2="31.7" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="88.3" y1="45.2" x2="44.4" y2="42.9" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="44.4" y1="42.9" x2="16.0" y2="63.3" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="16.0" y1="63.3" x2="44.3" y2="60.3" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="44.3" y1="60.3" x2="97.7" y2="72.2" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<line x1="44.3" y1="60.3" x2="44.4" y2="42.9" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+<circle cx="97.7" cy="72.2" r="30" fill="url(#iglow)"/>
+<circle cx="98.6" cy="55.8" r="1.33" fill="#FFF3D6"/>
+<circle cx="88.3" cy="45.2" r="2.30" fill="#FFF3D6"/>
+<circle cx="91.0" cy="32.9" r="1.39" fill="#FFF3D6"/>
+<circle cx="110.4" cy="24.0" r="1.30" fill="#FFF3D6"/>
+<circle cx="116.0" cy="31.7" r="1.65" fill="#FFF3D6"/>
+<circle cx="44.4" cy="42.9" r="1.91" fill="#FFF3D6"/>
+<circle cx="44.3" cy="60.3" r="1.46" fill="#FFF3D6"/>
+<circle cx="16.0" cy="63.3" r="2.23" fill="#FFF3D6"/>
+<path d="M97.7,62.2 Q99.9,70.0 107.7,72.2 Q99.9,74.4 97.7,82.2 Q95.5,74.4 87.7,72.2 Q95.5,70.0 97.7,62.2Z" fill="#FFE7A3" opacity="1.0"/>
+<g>
+<path d="M100.81,168h22L154.15,40H132Z" fill="url(#istem)"/>
+<path d="M177.26,58v2.48a11.26,11.26,0,0,1-22.52,0V40H132V60.85C132,79.33,147.05,94,166,94c18.72,0,34-14.67,34-33.15V53.21Z" fill="#FFFFFF" fill-rule="evenodd"/>
+<path d="M40,158.11A42,42,0,1,0,81.94,116,41.85,41.85,0,0,0,40,158.11Zm62-.11A20,20,0,1,1,81.94,138,20.11,20.11,0,0,1,102,158Z" fill="#FFFFFF" fill-rule="evenodd"/>
+</g></g>
+</svg>

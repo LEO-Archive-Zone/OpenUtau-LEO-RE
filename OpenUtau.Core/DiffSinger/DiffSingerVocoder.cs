@@ -22,13 +22,16 @@ namespace OpenUtau.Core.DiffSinger {
         public bool pitch_controllable => config.pitch_controllable;
 
         public DsVocoder(string location) {
-            byte[] model;
+            string modelPath;
             try {
                 Location = location;
                 config = Core.Yaml.DefaultDeserializer.Deserialize<DsVocoderConfig>(
                     File.ReadAllText(Path.Combine(Location, "vocoder.yaml"),
                         System.Text.Encoding.UTF8));
-                model = File.ReadAllBytes(Path.Combine(Location, config.model));
+                modelPath = Path.Combine(Location, config.model);
+                // LEO 0.3.83: hash by streaming, onnxruntime opens the file (see ModelFileHash).
+                // A missing model file still fails here, with the download hint.
+                hash = Util.ModelFileHash.Of(modelPath);
             }
             catch (Exception ex) {
                 const string downloadUrl = "https://github.com/xunmengshe/OpenUtau/wiki/Vocoders";
@@ -51,8 +54,7 @@ namespace OpenUtau.Core.DiffSinger {
                     new string[] { Path.GetFileName(location), downloadUrl },
                     suggestDownloadUrl: downloadUrl);
             }
-            hash = XXH64.DigestOf(model);
-            session = Onnx.getInferenceSession(model);
+            session = Onnx.getInferenceSession(modelPath);
         }
 
         public float frameMs() {

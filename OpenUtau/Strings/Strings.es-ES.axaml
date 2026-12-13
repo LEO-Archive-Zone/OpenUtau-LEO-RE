@@ -200,6 +200,9 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="errors.install.cpp">Intente instalar la última versión de Visual C++ Redistributable en https://learn.microsoft.com/en-US/cpp/windows/latest-supported-vc-redist?view=msvc-170</system:String>
   <system:String x:Key="errors.lyrics.regex">Este carácter no es permitido en una expresión regular</system:String>
   <system:String x:Key="errors.lyrics.regexpreview">- error de expresión general -</system:String>
+  <!--<system:String x:Key="errors.failed.prerender">Failed to render in the background.</system:String>-->
+  <!--<system:String x:Key="errors.resampler.failed.message">Resampler failed to create output file(s). Resampler errors like this are often caused by oto.ini configuration issues. Consider generating a singer error report to check for such issues.</system:String>-->
+  <!--<system:String x:Key="errors.toast.details">(Click here for details)</system:String>-->
 
   <system:String x:Key="exesetup.installing">Instalando "{0}"...</system:String>
   <system:String x:Key="exesetup.linux">Para usar resamplers o wavtools.exe en Linux:
@@ -322,6 +325,7 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="menu.tools">Herramientas</system:String>
   <system:String x:Key="menu.tools.clearcache">Limpiar Caché</system:String>
   <system:String x:Key="menu.tools.debugwindow">Ventana de Debug</system:String>
+  <!--<system:String x:Key="menu.tools.dependency.install">Install Dependency (.oudep)...</system:String>-->
   <system:String x:Key="menu.tools.fullscreen">Pantalla Completa</system:String>
   <system:String x:Key="menu.tools.layout">Diseño</system:String>
   <system:String x:Key="menu.tools.layout.hsplit11">1:1 Horizontal</system:String>
@@ -457,6 +461,8 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="pianoroll.menu.batch.running">Ejecutando edición por lotes</system:String>
   <!--<system:String x:Key="pianoroll.menu.external">External</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics">Letras</system:String>
+  <!--<system:String x:Key="phoneme.show.error">Alt + Click to view the full error</system:String>-->
+  <!--<system:String x:Key="pianoroll.menu.lyrics.addphonetichints">Add Phonetic Hint</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplus">Reemplazar "-" con "+"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplustilda">Reemplazar "-" con "+~"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.edit">Editar Letra</system:String>
@@ -518,6 +524,9 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="pianoroll.snapdiv">División Instantánea</system:String>
   <system:String x:Key="pianoroll.toggle.expressions">Ver Expresiones (L)</system:String>
   <system:String x:Key="pianoroll.toggle.finalpitch">Ver Tono Final a Renderizar (R)</system:String>
+  <!--<system:String x:Key="pianoroll.toggle.hidepianoroll">Hide Piano Roll</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.fast">Live Pitch (Fast): auto-regenerate DiffSinger pitch after edits (fastest)</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.normal">Live Pitch (Normal): auto-regenerate DiffSinger pitch after edits</system:String>-->
   <system:String x:Key="pianoroll.toggle.noteparams">Ver Parámetros de Nota (\)</system:String>
   <!--<system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>-->
   <system:String x:Key="pianoroll.toggle.phoneme">Ver Fonemas (O)</system:String>
@@ -552,6 +561,10 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
     Left click to draw straight line
     Right click to reset
     Hold Ctrl to select</system:String>-->
+  <!--<system:String x:Key="pianoroll.tool.pitchpoint">Pitch Point Tool (5)
+    Left click to add point
+    Drag to move only the point
+    Hold Ctrl to select</system:String>-->
   <!--<system:String x:Key="pianoroll.tool.pitchscurve">Pitch S-Curve Tool (Shift + 3)
     Drag to draw S-curve, release to enter adjusting mode
     Move mouse to tune S-curve strength, click to apply
@@ -576,6 +589,7 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">Almacena las salidas de resampler en archivos de registro. Esta opción ralentizará la velocidad de renderizado y la UI.</system:String>
   <system:String x:Key="prefs.advanced.stable">Estable</system:String>
   <system:String x:Key="prefs.advanced.vlabelerpath">Ubicación de vLabeler</system:String>
+  <!--<system:String x:Key="prefs.advanced.wayland">Use Wayland</system:String>-->
   <system:String x:Key="prefs.advanced.winepath">Ubicación de Wine (para compatibilidad con wine)</system:String>
   <system:String x:Key="prefs.appearance">Apariencia</system:String>
   <system:String x:Key="prefs.appearance.customtheme.create.empty">El nombre del tema no puede estar vacío</system:String>
@@ -590,6 +604,10 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="prefs.appearance.degree.solfege">Solfeo (do re mi fa sol la si)</system:String>
   <system:String x:Key="prefs.appearance.diffsingerlangcodehide">Esconder prefijo de idioma del editor de fonemas</system:String>
   <system:String x:Key="prefs.appearance.lang">Idioma</system:String>
+  <!--<system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.notehoverglow">Note hover glow</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotebounce">Bounce notes on playback</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotehighlight">Highlight notes on playback</system:String>-->
   <system:String x:Key="prefs.appearance.showghostnotes">Mostrar notas fantasmas en el piano roll</system:String>
   <system:String x:Key="prefs.appearance.showicon">Mostrar ícono en el piano</system:String>
   <system:String x:Key="prefs.appearance.showportrait">Mostrar retrato en el piano</system:String>
@@ -602,6 +620,10 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="prefs.cache.clearonquit">Limpiar caché al salir</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">Cache de Tensión de DiffSinger</system:String>
   <system:String x:Key="prefs.caption">Preferencias</system:String>
+  <!--<system:String x:Key="prefs.channel">Release Channel</system:String>-->
+  <!--<system:String x:Key="prefs.channel.alpha">Alpha</system:String>-->
+  <!--<system:String x:Key="prefs.channel.beta">Beta</system:String>-->
+  <!--<system:String x:Key="prefs.channel.stable">Stable</system:String>-->
   <!--<system:String x:Key="prefs.diffsinger">DiffSinger</system:String>-->
   <system:String x:Key="prefs.editing">Edición</system:String>
   <!--<system:String x:Key="prefs.general">General</system:String>-->
@@ -624,6 +646,7 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="prefs.playback.backend">Backend de audio</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Automático</system:String>
   <!--<system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>-->
+  <!--<system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>-->
   <system:String x:Key="prefs.playback.cursorposition">Posición del cursor</system:String>
   <system:String x:Key="prefs.playback.device">Dispositivo de reproducción</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">Al Pausar</system:String>
@@ -639,6 +662,8 @@ Advertencia: esta opción elimina los ajustes por defecto personalizados.</syste
   <system:String x:Key="prefs.rendering.diffsingerstepspitch">Pasos de Renderizado de Tono de DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepsvariance">Pasos de Renderizado de Variación de DiffSinger</system:String>
   <!--<system:String x:Key="prefs.rendering.diffsingervariancelocalpitchpatch">DiffSinger Local Variance Update for Pitch Edits</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.gamebackend">GAME Inference Backend</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>-->
   <system:String x:Key="prefs.rendering.onnxrunner">Ejecutador de Machine Learning</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Compensación de fase</system:String>
@@ -758,6 +783,8 @@ Este voicebank podría no funcionar en otros SO.</system:String>
   <system:String x:Key="singersetup.textfileencoding.prompt">Elige un encoding que haga que los contenidos del archivo se vean bien.</system:String>
   <system:String x:Key="singersetup.title">Preferencias de Cantante</system:String>
 
+  <!--<system:String x:Key="themeeditor.cancel">Cancel</system:String>-->
+  <!--<system:String x:Key="themeeditor.save">Save</system:String>-->
   <system:String x:Key="themeeditor.title">Editor de Temas</system:String>
 
   <system:String x:Key="tip.aliasbox">Reemplazar Alias</system:String>
@@ -790,6 +817,7 @@ General
     Espacio: Reproducir</system:String>
   <system:String x:Key="tip.notes.zoomx">◀ Use la rueda del ratón aquí para hacer zoom horizontal ▶</system:String>
   <system:String x:Key="tip.notes.zoomy">Use la rueda del ratón aquí para hacer zoom vertical ▶</system:String>
+  <!--<system:String x:Key="tip.playback.loop">Loop playback</system:String>-->
 
   <system:String x:Key="tracks.duplicate">Duplicar Pista</system:String>
   <system:String x:Key="tracks.duplicatesettings">Duplicar Configuración de Pista</system:String>

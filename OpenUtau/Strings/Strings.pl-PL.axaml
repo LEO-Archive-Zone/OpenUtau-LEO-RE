@@ -188,6 +188,7 @@ OpenUtau ma na celu być otwartym środowiskiem do edytowania dla społeczności
   <system:String x:Key="errors.failed.openfile">Nie można otworzyć pliku</system:String>
   <system:String x:Key="errors.failed.openlocation">Nie można otworzyć lokalizacji</system:String>
   <system:String x:Key="errors.failed.opennewerproject">Plik projektu jest nowszy niż oprogramowanie. Zaktualizuj OpenUTAU.</system:String>
+  <!--<system:String x:Key="errors.failed.prerender">Failed to render in the background.</system:String>-->
   <system:String x:Key="errors.failed.render">Render nie powiódł się</system:String>
   <system:String x:Key="errors.failed.runeditingmacro">Nie można uruchomić makro do edycji</system:String>
   <system:String x:Key="errors.failed.save">Nie można zapisać pliku</system:String>
@@ -200,6 +201,8 @@ OpenUtau ma na celu być otwartym środowiskiem do edytowania dla społeczności
   <system:String x:Key="errors.install.cpp">Spróbuj zainstalować najnowsze Visual C++ Redistributable. https://learn.microsoft.com/en-US/cpp/windows/latest-supported-vc-redist?view=msvc-170</system:String>
   <system:String x:Key="errors.lyrics.regex">Niedozwolony znak w wyrażeniu regularnym</system:String>
   <system:String x:Key="errors.lyrics.regexpreview">- Błąd wyrażenia regularnego -</system:String>
+  <!--<system:String x:Key="errors.resampler.failed.message">Resampler failed to create output file(s). Resampler errors like this are often caused by oto.ini configuration issues. Consider generating a singer error report to check for such issues.</system:String>-->
+  <!--<system:String x:Key="errors.toast.details">(Click here for details)</system:String>-->
 
   <system:String x:Key="exesetup.installing">Instalacja "{0}"...</system:String>
   <system:String x:Key="exesetup.linux">Aby używać resamplerów EXE lub wavtooli na Linuksie:
@@ -322,6 +325,7 @@ OpenUtau ma na celu być otwartym środowiskiem do edytowania dla społeczności
   <system:String x:Key="menu.tools">Narzędzia</system:String>
   <system:String x:Key="menu.tools.clearcache">Wyczyść cache</system:String>
   <system:String x:Key="menu.tools.debugwindow">Okno debugowania</system:String>
+  <!--<system:String x:Key="menu.tools.dependency.install">Install Dependency (.oudep)...</system:String>-->
   <system:String x:Key="menu.tools.fullscreen">Pełny ekran</system:String>
   <system:String x:Key="menu.tools.layout">Układ</system:String>
   <system:String x:Key="menu.tools.layout.hsplit11">Poziomy 1:1</system:String>
@@ -448,6 +452,7 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="packages.unknownversion">Nieznana wersja</system:String>
   <system:String x:Key="packages.update">Aktualizuj</system:String>
 
+  <!--<system:String x:Key="phoneme.show.error">Alt + Click to view the full error</system:String>-->
   <system:String x:Key="phoneticassistant.caption">Asystent fonetyczny</system:String>
   <system:String x:Key="phoneticassistant.copy">Kopiuj</system:String>
 
@@ -456,6 +461,7 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="pianoroll.menu.batch.running">Uruchamianie edycji grupowej</system:String>
   <system:String x:Key="pianoroll.menu.external">Zewnętrzne</system:String>
   <system:String x:Key="pianoroll.menu.lyrics">Słowa</system:String>
+  <!--<system:String x:Key="pianoroll.menu.lyrics.addphonetichints">Add Phonetic Hint</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplus">Zamień "-" na "+"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplustilda">Zamień "-" na "+~"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.edit">Edytuj słowa</system:String>
@@ -517,6 +523,9 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="pianoroll.snapdiv">Przyciągnij do podziałki</system:String>
   <system:String x:Key="pianoroll.toggle.expressions">Widok ekspresji (L)</system:String>
   <system:String x:Key="pianoroll.toggle.finalpitch">Widok wyrenderowanej wysokości dźwięku (R)</system:String>
+  <!--<system:String x:Key="pianoroll.toggle.hidepianoroll">Hide Piano Roll</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.fast">Live Pitch (Fast): auto-regenerate DiffSinger pitch after edits (fastest)</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.normal">Live Pitch (Normal): auto-regenerate DiffSinger pitch after edits</system:String>-->
   <system:String x:Key="pianoroll.toggle.noteparams">Widok parametrów nut (\)</system:String>
   <!--<system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>-->
   <system:String x:Key="pianoroll.toggle.phoneme">Widok fonemów(O)</system:String>
@@ -551,6 +560,10 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
     Left click to draw straight line
     Right click to reset
     Hold Ctrl to select</system:String>-->
+  <!--<system:String x:Key="pianoroll.tool.pitchpoint">Pitch Point Tool (5)
+    Left click to add point
+    Drag to move only the point
+    Hold Ctrl to select</system:String>-->
   <!--<system:String x:Key="pianoroll.tool.pitchscurve">Pitch S-Curve Tool (Shift + 3)
     Drag to draw S-curve, release to enter adjusting mode
     Move mouse to tune S-curve strength, click to apply
@@ -575,6 +588,7 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">Zapisuje działania resamplera w logach. Ta opcja spowalnia UI i rendering.</system:String>
   <system:String x:Key="prefs.advanced.stable">Stabilne</system:String>
   <system:String x:Key="prefs.advanced.vlabelerpath">Ścieżka vLabeler</system:String>
+  <!--<system:String x:Key="prefs.advanced.wayland">Use Wayland</system:String>-->
   <system:String x:Key="prefs.advanced.winepath">Ścieżka WINE (ustaw przy włączeniu WINE dla kompatybilności)</system:String>
   <system:String x:Key="prefs.appearance">Wygląd</system:String>
   <system:String x:Key="prefs.appearance.customtheme.create.empty">Nazwa motywu nie może być pusta.</system:String>
@@ -587,8 +601,12 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="prefs.appearance.degree.numbered">Numeryczne (1 2 3 4 5 6 7)</system:String>
   <system:String x:Key="prefs.appearance.degree.off">Wyłączone</system:String>
   <system:String x:Key="prefs.appearance.degree.solfege">Solmizacja (do re mi fa sol la ti)</system:String>
+  <!--<system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>-->
   <system:String x:Key="prefs.appearance.diffsingerlangcodehide">Ukryj prefiks językowy w edytorze fonemicznym</system:String>
   <system:String x:Key="prefs.appearance.lang">Język</system:String>
+  <!--<system:String x:Key="prefs.appearance.notehoverglow">Note hover glow</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotebounce">Bounce notes on playback</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotehighlight">Highlight notes on playback</system:String>-->
   <system:String x:Key="prefs.appearance.showghostnotes">Pokaż nuty innych ścieżek na piano roll</system:String>
   <system:String x:Key="prefs.appearance.showicon">Pokaż ikony na piano roll</system:String>
   <system:String x:Key="prefs.appearance.showportrait">Pokaż portret na piano roll</system:String>
@@ -601,6 +619,10 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="prefs.cache.clearonquit">Wyczyść pamięć podręczną przy zamknięciu</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">Pamięć podręczna tensora DiffSinger</system:String>
   <system:String x:Key="prefs.caption">Ustawienia</system:String>
+  <!--<system:String x:Key="prefs.channel">Release Channel</system:String>-->
+  <!--<system:String x:Key="prefs.channel.alpha">Alpha</system:String>-->
+  <!--<system:String x:Key="prefs.channel.beta">Beta</system:String>-->
+  <!--<system:String x:Key="prefs.channel.stable">Stable</system:String>-->
   <!--<system:String x:Key="prefs.diffsinger">DiffSinger</system:String>-->
   <system:String x:Key="prefs.editing">Edycja</system:String>
   <system:String x:Key="prefs.general">Ogólne</system:String>
@@ -623,6 +645,7 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="prefs.playback.backend">Sterownik dżwięku</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Automatyczny</system:String>
   <!--<system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>-->
+  <!--<system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>-->
   <system:String x:Key="prefs.playback.cursorposition">Margines automatycznego przewijania</system:String>
   <system:String x:Key="prefs.playback.device">Urządzenie odtwarzania</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">Podczas pauzy</system:String>
@@ -638,6 +661,8 @@ Uwaga: ta opcja usuwa presety własne.</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepspitch">Kroki renderu DiffSinger dla Variance</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepsvariance">Kroki renderu DiffSinger dla Pitch</system:String>
   <!--<system:String x:Key="prefs.rendering.diffsingervariancelocalpitchpatch">DiffSinger Local Variance Update for Pitch Edits</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.gamebackend">GAME Inference Backend</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>-->
   <system:String x:Key="prefs.rendering.onnxrunner">Akcelerator SI</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Kompensacja fazowa</system:String>
@@ -757,6 +782,8 @@ Voicebank może nie działać na innym systemie operacyjnym.</system:String>
   <system:String x:Key="singersetup.textfileencoding.prompt">Wybierz kodowanie, w którym treść plików jest czytelna.</system:String>
   <system:String x:Key="singersetup.title">Konfiguracja głosu</system:String>
 
+  <!--<system:String x:Key="themeeditor.cancel">Cancel</system:String>-->
+  <!--<system:String x:Key="themeeditor.save">Save</system:String>-->
   <system:String x:Key="themeeditor.title">Edytor motywu</system:String>
 
   <system:String x:Key="tip.aliasbox">Nadpisz alias</system:String>
@@ -791,6 +818,7 @@ Ogólne
     Spacja: Odtwórz</system:String>
   <system:String x:Key="tip.notes.zoomx">◀ Przewijaj tutaj kółkiem przewijania, by przybliżyć poziomo ▶</system:String>
   <system:String x:Key="tip.notes.zoomy">Przewijaj tutaj kółkiem przewijania, by przybliżyć pionowo ▶</system:String>
+  <!--<system:String x:Key="tip.playback.loop">Loop playback</system:String>-->
 
   <system:String x:Key="tracks.duplicate">Powiel ścieżkę</system:String>
   <system:String x:Key="tracks.duplicatesettings">Powiel ustawienia ściezki</system:String>

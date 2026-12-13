@@ -23,6 +23,12 @@ namespace OpenUtau.Classic {
         public string alias;
         public UPitch pitch;
         public UVibrato vibrato;
+        /// <summary>Mode 1 pitch: cents from the note's tone, every 5 ticks. Read only. Null without.</summary>
+        public float[] pitchBend;
+        /// <summary>Where the Mode 1 pitch starts, 0 or before the note.</summary>
+        public float pitchBendStartMs;
+        /// <summary>Whether the note has Mode 2 pitch points.</summary>
+        public bool hasPitchPoints;
 
         public UstNote() { }
 
@@ -219,6 +225,16 @@ namespace OpenUtau.Classic {
                     case "PBW": pbw = parts[1]; break;
                     case "PBY": pby = parts[1]; break;
                     case "PBM": pbm = parts[1]; break;
+                    case "PitchBend":
+                    case "Pitches":
+                    case "Piches":
+                        if (pitchBend == null && !string.IsNullOrWhiteSpace(parts[1])) {
+                            pitchBend = parts[1].Split(',').Select(s => ParseFloat(s, out var v) ? v : 0).ToArray();
+                        }
+                        break;
+                    case "PBStart":
+                        pitchBendStartMs = isFloat ? Math.Min(0, floatValue) : 0;
+                        break;
                     case "Tempo":
                         if (isFloat) {
                             noteTempo = floatValue;
@@ -249,6 +265,7 @@ namespace OpenUtau.Classic {
                 position = lastNoteEnd;
                 this.duration = length.Value;
             }
+            hasPitchPoints = !string.IsNullOrWhiteSpace(pbs) || !string.IsNullOrWhiteSpace(pbw);
             ParsePitchBend(pbs, pbw, pby, pbm);
         }
 

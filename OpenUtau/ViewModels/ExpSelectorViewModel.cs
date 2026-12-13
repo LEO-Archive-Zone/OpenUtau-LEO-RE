@@ -9,6 +9,7 @@ using OpenUtau.Core;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -26,9 +27,6 @@ namespace OpenUtau.App.ViewModels {
             }
         }
         public ObservableCollection<UExpressionDescriptor> Descriptors => descriptors;
-        public ObservableCollection<MenuItemViewModel> MenuItems { get; } = new();
-        /// <summary>Closes the attached picker menu before items are rebuilt (keeps Avalonia from leaving it open).</summary>
-        public Action? RequestCloseMenu { get; set; }
         public string Header => header.Value;
         [Reactive] public partial IBrush TagBrush { get; set; }
         [Reactive] public partial IBrush Background { get; set; }
@@ -46,6 +44,7 @@ namespace OpenUtau.App.ViewModels {
                 .Select(descriptor => descriptor == null ? string.Empty : descriptor.abbr.ToUpperInvariant())
                 .ToProperty(this, x => x.Header, out header);
             this.WhenAnyValue(x => x.Descriptor)
+                .OfType<UExpressionDescriptor>()
                 .Subscribe(SelectionChanged);
             this.WhenAnyValue(x => x.Index, x => x.Descriptors)
                 .Subscribe(tuple => {
@@ -91,7 +90,6 @@ namespace OpenUtau.App.ViewModels {
             if (!string.IsNullOrEmpty(Abbr)) {
                 DocManager.Inst.Project.expSelectors[Index] = Abbr;
             }
-            RebuildMenuItems();
         }
 
         public void OnNext(UCommand cmd, bool isUndo) {
@@ -146,35 +144,9 @@ namespace OpenUtau.App.ViewModels {
                 if (!string.IsNullOrEmpty(Abbr)) {
                     DocManager.Inst.Project.expSelectors[Index] = Abbr;
                 }
-                RebuildMenuItems();
             } finally {
                 rebuildingList = false;
             }
-        }
-
-        void RebuildMenuItems() {
-            MenuItems.Clear();
-            string? current = Descriptor?.abbr;
-            foreach (var descriptor in Descriptors) {
-                var chosen = descriptor;
-                MenuItems.Add(new MenuItemViewModel(string.Equals(current, chosen.abbr, StringComparison.OrdinalIgnoreCase)) {
-                    Header = chosen.ToString(),
-                    Command = ReactiveCommand.Create(() => PickDescriptor(chosen)),
-                });
-            }
-        }
-
-        void PickDescriptor(UExpressionDescriptor descriptor) {
-            int index = Descriptors.IndexOf(descriptor);
-            if (index < 0) {
-                return;
-            }
-            // Close before Descriptor change rebuilds MenuItems; clearing ItemsSource while open
-            // leaves the ContextMenu stuck until the next click.
-            RequestCloseMenu?.Invoke();
-            SelectedIndex = index;
-            Descriptor = descriptor;
-            OnSelected(true);
         }
 
         static bool IsDiffSingerTrack(int trackNo) {

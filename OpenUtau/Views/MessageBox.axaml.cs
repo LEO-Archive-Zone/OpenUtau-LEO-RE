@@ -21,7 +21,7 @@ using SharpCompress;
 
 namespace OpenUtau.App.Views {
     public partial class MessageBox : Window {
-        public enum MessageBoxButtons { Ok, OkCancel, YesNo, YesNoCancel, OkCopy, DropProjectOpenImportCancel, OpenAnywayCancel }
+        public enum MessageBoxButtons { Ok, OkCancel, YesNo, YesNoCancel, OkCopy, DropProjectOpenImportCancel }
         public enum MessageBoxResult { Ok, Cancel, Yes, No, OpenPackageManager, OpenUrl }
 
         public MessageBox() {
@@ -31,22 +31,6 @@ namespace OpenUtau.App.Views {
         public void SetText(string text) {
             Dispatcher.UIThread.Post(() => {
                 Text.Text = text;
-            });
-        }
-
-        public void EnableProgress() {
-            Dispatcher.UIThread.Post(() => {
-                Progress.IsVisible = true;
-                Progress.Value = 0;
-            });
-        }
-
-        /// <summary>Update status text and optional 0–100 progress value.</summary>
-        public void SetProgress(string text, double percent) {
-            Dispatcher.UIThread.Post(() => {
-                Text.Text = text;
-                Progress.IsVisible = true;
-                Progress.Value = Math.Clamp(percent, 0, 100);
             });
         }
 
@@ -150,7 +134,6 @@ namespace OpenUtau.App.Views {
                 Title = title
             };
             msgbox.Text.IsVisible = false;
-            msgbox.SimpleTextPanel.IsVisible = false;
             var linkBrush = GetAccentBrush(parent);
             msgbox.SetTextWithLink(text, msgbox.TextPanel, linkBrush);
             if (stackTrace != null) {
@@ -164,9 +147,6 @@ namespace OpenUtau.App.Views {
 
             void AddButton(string caption, MessageBoxResult r, bool def = false) {
                 var btn = new Button { Content = caption };
-                if (r == MessageBoxResult.Ok || r == MessageBoxResult.Yes) {
-                    btn.Classes.Add("dialogPrimary");
-                }
                 btn.Click += (_, __) => {
                     res = r;
                     msgbox.Close();
@@ -186,10 +166,6 @@ namespace OpenUtau.App.Views {
                 AddButton(ThemeManager.GetString("dialogs.dropproject.open"), MessageBoxResult.Yes);
                 AddButton(ThemeManager.GetString("dialogs.dropproject.import"), MessageBoxResult.No);
                 AddButton(ThemeManager.GetString("dialogs.messagebox.cancel"), MessageBoxResult.Cancel, true);
-            }
-            if (buttons == MessageBoxButtons.OpenAnywayCancel) {
-                AddButton(ThemeManager.GetString("dialogs.project.versiontoonew.openanyway"), MessageBoxResult.Yes);
-                AddButton(ThemeManager.GetString("button.cancel"), MessageBoxResult.Cancel, true);
             }
 
             if (buttons == MessageBoxButtons.OkCancel || buttons == MessageBoxButtons.YesNoCancel)
@@ -226,9 +202,6 @@ namespace OpenUtau.App.Views {
             var res = MessageBoxResult.Cancel;
             void AddActionButton(string caption, MessageBoxResult result, bool isDefault = false) {
                 var btn = new Button { Content = caption, IsDefault = isDefault };
-                if (isDefault || result == MessageBoxResult.Ok || result == MessageBoxResult.Yes) {
-                    btn.Classes.Add("dialogPrimary");
-                }
                 btn.Click += (_, __) => {
                     res = result;
                     msgbox.Close();

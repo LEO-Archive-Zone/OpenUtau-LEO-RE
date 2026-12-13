@@ -120,7 +120,13 @@ namespace OpenUtau.Api {
             var notes = request.notes;
             var phonemizers = request.phonemizers;
 
-            if (request.singer == null || phonemizers == null || phonemizers.Length == 0) {
+            // A request queued for the previous project can still run right after another project
+            // is opened. Its track number may then point past the new track list, which used to
+            // log "phonemizer failed to setup" with an ArgumentOutOfRangeException for every part.
+            var tracks = DocManager.Inst.Project?.tracks;
+            bool staleTrack = request.part == null || tracks == null ||
+                request.part.trackNo < 0 || request.part.trackNo >= tracks.Count;
+            if (staleTrack || request.singer == null || phonemizers == null || phonemizers.Length == 0) {
                 return new PhonemizerResponse() {
                     noteIndexes = request.noteIndexes,
                     part = request.part,
@@ -128,9 +134,6 @@ namespace OpenUtau.Api {
                     timestamp = request.timestamp,
                 };
             }
-            // The pass competes with these CPU models for cores, and the phonemes produced
-            // here invalidate it anyway.
-            using var preRenderHold = PlaybackManager.Inst.HoldPreRender();
             foreach (var p in phonemizers) {
                 p.SetUpException = null;
                 try {

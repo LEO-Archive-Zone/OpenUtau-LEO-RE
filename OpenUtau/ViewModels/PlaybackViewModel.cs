@@ -1,8 +1,10 @@
 using System;
+using Avalonia.Layout;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -18,15 +20,44 @@ namespace OpenUtau.App.ViewModels {
         public int Resolution => Project.resolution;
         public int PlayPosTick => DocManager.Inst.playPosTick;
         public TimeSpan PlayPosTime => TimeSpan.FromMilliseconds((int)Project.timeAxis.TickPosToMsPos(DocManager.Inst.playPosTick));
+        /// <summary>The play position as bar.beat.tick, counted from 1 like the timeline.</summary>
+        public string PlayPosBarBeat {
+            get {
+                Project.timeAxis.TickPosToBarBeat(DocManager.Inst.playPosTick, out int bar, out int beat, out int ticks);
+                return $"{bar + 1}.{beat + 1}.{ticks:000}";
+            }
+        }
         [Reactive] public partial bool MetronomeEnabled { get; set; } = Preferences.Default.MetronomeEnabled;
 
         bool playbackActiveLast;
+
+        public HorizontalAlignment TransportAlignment => TransportLeft ? HorizontalAlignment.Left
+            : TransportRight ? HorizontalAlignment.Right
+            : HorizontalAlignment.Center;
+        public bool TransportLeft => Preferences.Default.TransportPosition == 0;
+        public bool TransportCenter => !TransportLeft && !TransportRight;
+        public bool TransportRight => Preferences.Default.TransportPosition == 2;
+        /// <summary>Playback buttons: Legacy Player (0), Music Player (1), DAW Player (2).</summary>
+        public bool LegacyTransport => Preferences.Default.TransportStyle == 0;
+        public bool ModernTransport => !LegacyTransport && !DawTransport;
+        public bool DawTransport => Preferences.Default.TransportStyle == 2;
+        /// <summary>The DAW Player has its own display instead.</summary>
+        public bool ValueStripsShown => !DawTransport;
 
         public bool IsPlaybackActive =>
             PlaybackManager.Inst.PlayingMaster || PlaybackManager.Inst.StartingToPlay;
         public bool HasRangeSelection => DocManager.Inst.rangeEndTick > DocManager.Inst.rangeStartTick;
         public bool IsPlaying => PlaybackManager.Inst.PlayingMaster;
         public bool ShowPlayPosHighlight => !IsPlaying || HasRangeSelection;
+        public bool LoopPlayback {
+            get => PlaybackManager.Inst.LoopPlayback;
+            set {
+                if (PlaybackManager.Inst.LoopPlayback != value) {
+                    PlaybackManager.Inst.LoopPlayback = value;
+                    this.RaisePropertyChanged(nameof(LoopPlayback));
+                }
+            }
+        }
 
         public PlaybackViewModel() {
             playbackActiveLast = IsPlaybackActive;
@@ -38,6 +69,20 @@ namespace OpenUtau.App.ViewModels {
                  Preferences.Save();
                  PlaybackManager.Inst.PlayMetronome(MetronomeEnabled);
              });
+            MessageBus.Current.Listen<PianorollRefreshEvent>()
+                .Subscribe(e => {
+                    if (e.refreshItem == "TransportPosition") {
+                        this.RaisePropertyChanged(nameof(TransportAlignment));
+                        this.RaisePropertyChanged(nameof(TransportLeft));
+                        this.RaisePropertyChanged(nameof(TransportCenter));
+                        this.RaisePropertyChanged(nameof(TransportRight));
+                    } else if (e.refreshItem == "TransportStyle") {
+                        this.RaisePropertyChanged(nameof(LegacyTransport));
+                        this.RaisePropertyChanged(nameof(ModernTransport));
+                        this.RaisePropertyChanged(nameof(DawTransport));
+                        this.RaisePropertyChanged(nameof(ValueStripsShown));
+                    }
+                });
         }
 
         public void SeekStart() {
@@ -53,31 +98,29 @@ namespace OpenUtau.App.ViewModels {
         public void PlayOrPause(int tick = -1, int endTick = -1, int trackNo = -1) {
             bool wasPlaying = PlaybackManager.Inst.PlayingMaster;
             PlaybackManager.Inst.PlayOrPause(tick: tick, endTick: endTick, trackNo: trackNo);
-            if (wasPlaying && !PlaybackManager.Inst.PlayingMaster && !PlaybackManager.Inst.StartingToPlay) {
-                ApplyLockStartTimeOnPause();
+            if (wasPlaying && !PlaybackManager.Inst.PlayingMaster && !PlaybackManager.Inst.StartingToPlay
+                && Preferences.Default.LockStartTime != 0) {
+                DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(
+                    PlaybackManager.Inst.PlaybackStartTick, pause: true));
             }
             NotifyPlaybackActiveChanged();
         }
         public void Pause() {
             bool wasPlaying = PlaybackManager.Inst.PlayingMaster;
             PlaybackManager.Inst.PausePlayback();
-            if (wasPlaying) {
-                ApplyLockStartTimeOnPause();
+            if (wasPlaying && Preferences.Default.LockStartTime != 0) {
+                DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(
+                    PlaybackManager.Inst.PlaybackStartTick, pause: true));
             }
             NotifyPlaybackActiveChanged();
         }
 
-        /// <summary>
-        /// LockStartTime 1: move playhead + scroll view to session start.
-        /// LockStartTime 2: move playhead only (SetPlayPosTick.pause skips autoscroll).
-        /// LockStartTime 0: leave playhead where pause landed (handled in PausePlayback).
-        /// </summary>
-        static void ApplyLockStartTimeOnPause() {
-            if (Preferences.Default.LockStartTime == 0) {
-                return;
-            }
-            DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(
-                PlaybackManager.Inst.PlaybackStartTick, pause: true));
+        /// <summary>DAW Player: stops, and the playhead goes back to where playback started.</summary>
+        public void Stop() {
+            int start = PlaybackManager.Inst.PlaybackStartTick;
+            PlaybackManager.Inst.PausePlayback();
+            DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(Math.Max(0, start), pause: true));
+            NotifyPlaybackActiveChanged();
         }
 
         public void PollPlaybackActiveChanged() {
@@ -157,9 +200,9 @@ namespace OpenUtau.App.ViewModels {
                 cmd is SetPlayPosTickNotification) {
                 this.RaisePropertyChanged(nameof(PlayPosTick));
                 this.RaisePropertyChanged(nameof(PlayPosTime));
+                this.RaisePropertyChanged(nameof(PlayPosBarBeat));
             } else if (cmd is SetRangeSelectionNotification) {
                 this.RaisePropertyChanged(nameof(ShowPlayPosHighlight));
-                this.RaisePropertyChanged(nameof(HasRangeSelection));
             }
         }
     }

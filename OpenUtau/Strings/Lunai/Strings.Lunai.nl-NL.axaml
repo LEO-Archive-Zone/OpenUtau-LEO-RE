@@ -1,30 +1,10 @@
-<!--Lunai overlay for nl-NL. Not managed by Crowdin.-->
+﻿<!--Lunai overlay for nl-NL. Not managed by Crowdin.-->
 <!--Professional UI translation of Lunai-only strings.-->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <system:String x:Key="context.part.generateharmonies">Harmonieën maken...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">Double vocal maken...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">Double vocal maken</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">Double vocal maken</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">Double vocal maken</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Number of doubles</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Steps</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Clone the selected DiffSinger part onto a new track, then optionally randomize phoneme timings, warp the pitch curve, and blend a new pitch generation.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Generate DiffSinger pitch and add to existing curve</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">All steps are enabled by default. Turn off any step you want to skip.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Max offset (ticks)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Pitch expression (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Randomize phoneme timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Warp existing pitch curve to new timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Merging pitch curves...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Cloning track and part...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Done</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Building phonemes...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Building render phrases...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Generating DiffSinger pitch...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Randomizing phoneme timings and warping pitch...</system:String>
+  <system:String x:Key="context.part.generateharmonies">Harmonieën genereren...</system:String>
 
   <system:String x:Key="dialogs.about.close">Sluiten</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">De ingebouwde lijst met bijdragers wordt weergegeven.</system:String>
@@ -47,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">Exporteren DiffSinger script</system:String>
   <system:String x:Key="dialogs.exportds.variance">Variantie parameters</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Schakel de DiffSinger-tensorcache in Voorkeuren in om curven voor variantieparameters te exporteren.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">Harmonieën maken</system:String>
+  <system:String x:Key="dialogs.harmony.caption">Generate Harmonieën</system:String>
   <system:String x:Key="dialogs.harmony.description">Maak nieuwe harmoniesporen vanuit het geselecteerde deel. Noten worden diatonisch getransponeerd in de gekozen toonsoort.</system:String>
   <system:String x:Key="dialogs.harmony.hint">Elke geselecteerde stem maakt onder het bronspeur een nieuw spoor met getransponeerde noten. Zanger en instellingen worden gekopieerd van het bronspoor.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">Harmoniestemmen</system:String>
@@ -150,8 +130,7 @@
 
   <system:String x:Key="phoneme.show.error">Alt + klik om de volledige fout te bekijken</system:String>
 
-  <system:String x:Key="pianoroll.menu.part.generateharmonies">Harmonieën maken...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">Double vocal maken...</system:String>
+  <system:String x:Key="pianoroll.menu.part.generateharmonies">Harmonieën genereren...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(verouderd)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">Pianorol in venster uitbreiden</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">TikTok opnamemodus</system:String>
@@ -270,6 +249,7 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">Voorbeeld van camerabeweging weergeven</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">Drempelwaarde in halve tonen</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">Verticale positie van noot</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">Show akoestiek F0 patch preview on piano roll</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">F0-interpolatie voor stemloze medeklinkers in DiffSinger (experimenteel)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">Zoeken op naam of toets...</system:String>
@@ -390,7 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">Sluiten panel</system:String>
   <system:String x:Key="workspace.panel.expressions">Project Expressions</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default voice color for new notes</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default color</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Open in expression panel</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.singer">Zanger</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.savedwith">Opgeslagen met</system:String>

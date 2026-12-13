@@ -230,94 +230,6 @@ namespace OpenUtau.Core {
             return (int)Math.Round(Math.Clamp(tickPos, int.MinValue, int.MaxValue));
         }
 
-        /// <summary>
-        /// When the project has a single tempo segment, returns the linear ms→tick
-        /// coefficients. Most songs hit this path.
-        /// </summary>
-        public bool TryGetConstantTempoMapping(out double ticksPerMs, out double msPos, out int tickPos) {
-            if (tempoSegments.Count == 1) {
-                var seg = tempoSegments[0];
-                ticksPerMs = seg.ticksPerMs;
-                msPos = seg.msPos;
-                tickPos = seg.tickPos;
-                return true;
-            }
-            ticksPerMs = 0;
-            msPos = 0;
-            tickPos = 0;
-            return false;
-        }
-
-        /// <summary>
-        /// Convert evenly spaced ms samples to tick positions, walking tempo
-        /// segments once. Equivalent to calling <see cref="MsPosToTickPos"/> per sample.
-        /// </summary>
-        public void SampleMsToTickPos(double startMs, double stepMs, Span<int> destination) {
-            if (destination.Length == 0) {
-                return;
-            }
-            if (tempoSegments.Count == 0) {
-                destination.Clear();
-                return;
-            }
-
-            // Common case: one tempo for the whole project — no segment walk.
-            if (tempoSegments.Count == 1) {
-                var seg = tempoSegments[0];
-                double ticksPerMs = seg.ticksPerMs;
-                double segMsPos = seg.msPos;
-                int segTickPos = seg.tickPos;
-                for (int i = 0; i < destination.Length; i++) {
-                    double ms = startMs + i * stepMs;
-                    if (double.IsNaN(ms)) {
-                        destination[i] = segTickPos;
-                        continue;
-                    }
-                    double tickPos = segTickPos + (ms - segMsPos) * ticksPerMs;
-                    if (!double.IsFinite(tickPos)) {
-                        destination[i] = segTickPos;
-                    } else {
-                        destination[i] = (int)Math.Round(Math.Clamp(tickPos, int.MinValue, int.MaxValue));
-                    }
-                }
-                return;
-            }
-
-            int segIndex = 0;
-            if (!double.IsNaN(startMs)) {
-                for (; segIndex < tempoSegments.Count - 1; ++segIndex) {
-                    var segment = tempoSegments[segIndex];
-                    if (segment.msPos == startMs || segment.msEnd > startMs) {
-                        break;
-                    }
-                }
-            } else {
-                segIndex = tempoSegments.Count - 1;
-            }
-
-            for (int i = 0; i < destination.Length; i++) {
-                double ms = startMs + i * stepMs;
-                if (double.IsNaN(ms)) {
-                    destination[i] = tempoSegments[tempoSegments.Count - 1].tickPos;
-                    continue;
-                }
-                while (segIndex < tempoSegments.Count - 1) {
-                    var segment = tempoSegments[segIndex];
-                    if (segment.msPos == ms || segment.msEnd > ms) {
-                        break;
-                    }
-                    segIndex++;
-                }
-                var seg = tempoSegments[segIndex];
-                double tickPos = seg.tickPos + (ms - seg.msPos) * seg.ticksPerMs;
-                if (!double.IsFinite(tickPos)) {
-                    destination[i] = seg.tickPos;
-                } else {
-                    destination[i] = (int)Math.Round(Math.Clamp(tickPos, int.MinValue, int.MaxValue));
-                }
-            }
-        }
-
         public int TicksBetweenMsPos(double msPos, double msEnd) {
             return MsPosToTickPos(msEnd) - MsPosToTickPos(msPos);
         }
@@ -362,15 +274,18 @@ namespace OpenUtau.Core {
         }
 
         public UTempo[] TemposBetweenTicks(int start, int end) {
-            var list = tempoSegments
-                .Where(tempo => start < tempo.tickEnd && tempo.tickPos < end)
-                .Select(tempo => new UTempo { position = tempo.tickPos, bpm = tempo.bpm })
-                .ToArray();
-            if (list.Length == 0) {
-                var segment = TempoSegmentAtTick(start);
-                list = new[] { new UTempo { position = start, bpm = segment.bpm } };
+            // A loop rather than LINQ: phrase snapshots call this twice for every phoneme.
+            var list = new List<UTempo>(1);
+            foreach (var tempo in tempoSegments) {
+                if (start < tempo.tickEnd && tempo.tickPos < end) {
+                    list.Add(new UTempo { position = tempo.tickPos, bpm = tempo.bpm });
+                }
             }
-            return list;
+            if (list.Count == 0) {
+                var segment = TempoSegmentAtTick(start);
+                list.Add(new UTempo { position = start, bpm = segment.bpm });
+            }
+            return list.ToArray();
         }
 
         public UTimeSignature TimeSignatureAtTick(int tick) {

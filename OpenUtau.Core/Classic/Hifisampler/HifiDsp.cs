@@ -95,30 +95,6 @@ namespace OpenUtau.Classic.Hifisampler {
     internal static class HifiStft {
         public static double[] HannWindow(int length) => Hnsep.PeriodicHann(length);
 
-        /// <summary>
-        /// torch.stft(center=False) magnitude: frames of nfft samples every hop, the window
-        /// (length &lt;= nfft) centered in the frame as torch pads it. Returns [frame][bin].
-        /// </summary>
-        public static float[][] Magnitude(double[] x, int nfft, int hop, double[] window) {
-            int bins = nfft / 2 + 1;
-            int frames = x.Length < nfft ? 0 : 1 + (x.Length - nfft) / hop;
-            var paddedWindow = PadWindow(window, nfft);
-            var result = new float[frames][];
-            Parallel.For(0, frames, () => new Scratch(nfft), (m, _, s) => {
-                for (int i = 0; i < nfft; i++) {
-                    s.frame[i] = x[m * hop + i] * paddedWindow[i];
-                }
-                s.dft.Forward(s.frame, s.bins);
-                var row = new float[bins];
-                for (int k = 0; k < bins; k++) {
-                    row[k] = (float)s.bins[k].Magnitude;
-                }
-                result[m] = row;
-                return s;
-            }, _ => { });
-            return result;
-        }
-
         /// <summary>torch.stft(center=True, pad_mode="reflect") complex spectrum. Returns [frame][bin].</summary>
         public static Complex[][] Spectrum(double[] x, int nfft, int hop, double[] window) {
             int pad = nfft / 2;
@@ -185,7 +161,7 @@ namespace OpenUtau.Classic.Hifisampler {
             return result;
         }
 
-        static double[] PadWindow(double[] window, int nfft) {
+        internal static double[] PadWindow(double[] window, int nfft) {
             if (window.Length == nfft) {
                 return window;
             }

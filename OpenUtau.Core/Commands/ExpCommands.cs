@@ -318,10 +318,6 @@ namespace OpenUtau.Core {
         readonly int lastY;
         int[] oldXs;
         int[] oldYs;
-        int[] oldBreaks;
-        // The line lies outside the part, where values would have no effect.
-        readonly bool outside;
-        public override bool Silent => true;
         public override ValidateOptions ValidateOptions
             => new ValidateOptions {
                 SkipTiming = true,
@@ -329,30 +325,20 @@ namespace OpenUtau.Core {
                 SkipPhonemizer = true,
                 SkipPhoneme = true,
             };
-        /// <param name="withinPart">
-        /// Cut the line to the part's ticks, as for drawing in the piano roll, which shows the track around the part.
-        /// </param>
-        public SetCurveCommand(UProject project, UVoicePart part, string abbr, int x, int y, int lastX, int lastY, bool withinPart = false) : base(part) {
+        public SetCurveCommand(UProject project, UVoicePart part, string abbr, int x, int y, int lastX, int lastY) : base(part) {
             this.project = project;
             this.abbr = abbr;
             Key = abbr;
-            double y0 = y;
-            double y1 = lastY;
-            outside = withinPart && !part.ClipToPart(ref x, ref y0, ref lastX, ref y1);
             this.x = x;
-            this.y = (int)Math.Round(y0);
+            this.y = y;
             this.lastX = lastX;
-            this.lastY = (int)Math.Round(y1);
+            this.lastY = lastY;
             var curve = part.curves.FirstOrDefault(c => c.abbr == abbr);
             oldXs = curve?.xs.ToArray();
             oldYs = curve?.ys.ToArray();
-            oldBreaks = curve?.breaks?.ToArray();
         }
         public override string ToString() => "Edit Curve";
         public override void Execute() {
-            if (outside) {
-                return;
-            }
             var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
             if (project.expressions.TryGetValue(abbr, out var descriptor)) {
                 if (curve == null) {
@@ -361,12 +347,20 @@ namespace OpenUtau.Core {
                 }
                 int y1 = (int)Math.Clamp(y, descriptor.min, descriptor.max);
                 int lastY1 = (int)Math.Clamp(lastY, descriptor.min, descriptor.max);
-                int empty = Util.ExpressionDefaultResolver.GetEffectiveDefaultInt(project, project.tracks[Part.trackNo], abbr);
-                curve.Set(x, y1, lastX, lastY1, empty);
+                curve.Set(x, y1, lastX, lastY1);
             }
         }
         public override void Unexecute() {
-            CurveCommandUtil.RestoreCurvePoints(Part.curves.FirstOrDefault(c => c.abbr == abbr), oldXs, oldYs, oldBreaks);
+            var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
+            if (curve == null) {
+                return;
+            }
+            curve.xs.Clear();
+            curve.ys.Clear();
+            if (oldXs != null && oldYs != null) {
+                curve.xs.AddRange(oldXs);
+                curve.ys.AddRange(oldYs);
+            }
         }
         public override bool CanMerge(IList<UCommand> commands) {
             return commands.All(c => c is SetCurveCommand);
@@ -378,27 +372,25 @@ namespace OpenUtau.Core {
             curve.Simplify();
             int[] newXs = curve?.xs.ToArray();
             int[] newYs = curve?.ys.ToArray();
-            int[] newBreaks = curve?.breaks?.ToArray();
             return new MergedSetCurveCommand(
                 last.project, last.Part, last.abbr,
-                first.oldXs, first.oldYs, first.oldBreaks, newXs, newYs, newBreaks);
+                first.oldXs, first.oldYs, newXs, newYs);
         }
     }
 
     /// <summary>
-    /// RMB-erase: remove authored curve points so the range samples as CustomDefaultValue
-    /// (empty / never edited), without writing default values into the curve.
+    /// 2.1.577 expression Line tool: the curve as it was when the drag began (<c>baseXs</c>/<c>baseYs</c>)
+    /// plus one straight segment from (x0, y0) to (x1, y1). Each drag step replaces the previous
+    /// step's line, so the curve only ever holds the line to the current mouse position.
     /// </summary>
-    public class EraseCurveCommand : ExpCommand {
+    public class SetCurveLineCommand : ExpCommand {
         readonly UProject project;
         readonly string abbr;
-        readonly int x;
-        readonly int lastX;
-        int[] oldXs;
-        int[] oldYs;
-        int[] oldBreaks;
-        // Live RMB erase while DeferValidate: ExpressionCanvas refreshes via Silent.
-        public override bool Silent => true;
+        readonly int[]? baseXs;
+        readonly int[]? baseYs;
+        readonly int x0, y0, x1, y1;
+        readonly int[]? oldXs;
+        readonly int[]? oldYs;
         public override ValidateOptions ValidateOptions
             => new ValidateOptions {
                 SkipTiming = true,
@@ -406,41 +398,67 @@ namespace OpenUtau.Core {
                 SkipPhonemizer = true,
                 SkipPhoneme = true,
             };
-        public EraseCurveCommand(UProject project, UVoicePart part, string abbr, int x, int lastX) : base(part) {
+        public SetCurveLineCommand(UProject project, UVoicePart part, string abbr,
+                int[]? baseXs, int[]? baseYs, int x0, int y0, int x1, int y1) : base(part) {
             this.project = project;
             this.abbr = abbr;
             Key = abbr;
-            this.x = x;
-            this.lastX = lastX;
+            this.baseXs = baseXs;
+            this.baseYs = baseYs;
+            this.x0 = x0;
+            this.y0 = y0;
+            this.x1 = x1;
+            this.y1 = y1;
             var curve = part.curves.FirstOrDefault(c => c.abbr == abbr);
             oldXs = curve?.xs.ToArray();
             oldYs = curve?.ys.ToArray();
-            oldBreaks = curve?.breaks?.ToArray();
         }
-        public override string ToString() => "Erase Curve";
+        public override string ToString() => "Edit Curve";
         public override void Execute() {
+            if (!project.expressions.TryGetValue(abbr, out var descriptor)) {
+                return;
+            }
+            var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
+            if (curve == null) {
+                curve = new UCurve(descriptor);
+                Part.curves.Add(curve);
+            }
+            curve.xs.Clear();
+            curve.ys.Clear();
+            if (baseXs != null && baseYs != null) {
+                curve.xs.AddRange(baseXs);
+                curve.ys.AddRange(baseYs);
+            }
+            int a = (int)Math.Clamp(y0, descriptor.min, descriptor.max);
+            int b = (int)Math.Clamp(y1, descriptor.min, descriptor.max);
+            // UCurve.Set only writes the segment's end point (the pen relies on its previous
+            // stroke for the start), so place the start point first.
+            curve.Set(x0, a, x0, a);
+            curve.Set(x1, b, x0, a);
+        }
+        public override void Unexecute() {
             var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
             if (curve == null) {
                 return;
             }
-            int empty = Util.ExpressionDefaultResolver.GetEffectiveDefaultInt(
-                project, project.tracks[Part.trackNo], abbr);
-            curve.Erase(x, lastX, empty);
-        }
-        public override void Unexecute() {
-            CurveCommandUtil.RestoreCurvePoints(Part.curves.FirstOrDefault(c => c.abbr == abbr), oldXs, oldYs, oldBreaks);
+            curve.xs.Clear();
+            curve.ys.Clear();
+            if (oldXs != null && oldYs != null) {
+                curve.xs.AddRange(oldXs);
+                curve.ys.AddRange(oldYs);
+            }
         }
         public override bool CanMerge(IList<UCommand> commands) {
-            return commands.All(c => c is EraseCurveCommand);
+            return commands.All(c => c is SetCurveLineCommand);
         }
         public override UCommand Merge(IList<UCommand> commands) {
-            var first = commands.First() as EraseCurveCommand;
-            var last = commands.Last() as EraseCurveCommand;
+            var first = (SetCurveLineCommand)commands.First();
+            var last = (SetCurveLineCommand)commands.Last();
             var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
+            curve?.Simplify();
             return new MergedSetCurveCommand(
                 last.project, last.Part, last.abbr,
-                first.oldXs, first.oldYs, first.oldBreaks,
-                curve?.xs.ToArray(), curve?.ys.ToArray(), curve?.breaks?.ToArray());
+                first.oldXs, first.oldYs, curve?.xs.ToArray(), curve?.ys.ToArray());
         }
     }
 
@@ -449,43 +467,32 @@ namespace OpenUtau.Core {
         readonly string abbr;
         readonly int[] oldXs;
         readonly int[] oldYs;
-        readonly int[] oldBreaks;
         readonly int[] newXs;
         readonly int[] newYs;
-        readonly int[] newBreaks;
         readonly bool setReal;
-        // Curve-only edit: same options as the SetCurveCommand it replaces in batch writes.
-        public override ValidateOptions ValidateOptions
-            => new ValidateOptions {
-                SkipTiming = true,
-                Part = Part,
-                SkipPhonemizer = true,
-                SkipPhoneme = true,
-            };
+        List<CurveDot>? oldDots;
+        List<CurveDot>? newDots;
+        bool setDots;
         public MergedSetCurveCommand(UProject project, UVoicePart part,
-            string abbr, int[] oldXs, int[] oldYs, int[] newXs, int[] newYs, bool setReal = false)
-            : this(project, part, abbr, oldXs, oldYs, null, newXs, newYs, null, setReal) { }
-        public MergedSetCurveCommand(UProject project, UVoicePart part,
-            string abbr, int[] oldXs, int[] oldYs, int[] oldBreaks, int[] newXs, int[] newYs, int[] newBreaks, bool setReal = false) : base(part) {
+            string abbr, int[] oldXs, int[] oldYs, int[] newXs, int[] newYs, bool setReal = false) : base(part) {
             this.project = project;
             this.abbr = abbr;
             Key = setReal ? string.Empty : abbr;
             this.oldXs = oldXs;
             this.oldYs = oldYs;
-            this.oldBreaks = oldBreaks;
             this.newXs = newXs;
             this.newYs = newYs;
-            this.newBreaks = newBreaks;
             this.setReal = setReal;
+        }
+        /// <summary>Sets the dots of the Point tool as well. Null for none.</summary>
+        public MergedSetCurveCommand WithDots(List<CurveDot>? dots) {
+            oldDots = Part.curves.FirstOrDefault(c => c.abbr == abbr)?.dots;
+            newDots = dots;
+            setDots = true;
+            return this;
         }
         public override string ToString() => "Edit Curve";
         public override void Execute() {
-            Apply(newXs, newYs, newBreaks);
-        }
-        public override void Unexecute() {
-            Apply(oldXs, oldYs, oldBreaks);
-        }
-        private void Apply(int[] xs, int[] ys, int[] breaks) {
             var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
             if (curve == null && project.expressions.TryGetValue(abbr, out var descriptor)) {
                 curve = new UCurve(descriptor);
@@ -493,20 +500,42 @@ namespace OpenUtau.Core {
             }
             GetCurveXs(curve)?.Clear();
             GetCurveYs(curve)?.Clear();
-            if (xs != null && ys != null) {
-                GetCurveXs(curve)?.AddRange(xs);
-                GetCurveYs(curve)?.AddRange(ys);
+            if (newXs != null && newYs != null) {
+                GetCurveXs(curve)?.AddRange(newXs);
+                GetCurveYs(curve)?.AddRange(newYs);
             }
-            if (!setReal && curve != null) {
-                if (curve.breaks == null) {
-                    curve.breaks = new List<int>();
-                } else {
-                    curve.breaks.Clear();
-                }
-                if (breaks != null) {
-                    curve.breaks.AddRange(breaks);
-                }
+            if (setDots && curve != null) {
+                curve.dots = newDots?.ToList();
             }
+        }
+        public override void Unexecute() {
+            var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
+            if (curve == null && project.expressions.TryGetValue(abbr, out var descriptor)) {
+                curve = new UCurve(descriptor);
+                Part.curves.Add(curve);
+            }
+            GetCurveXs(curve)?.Clear();
+            GetCurveYs(curve)?.Clear();
+            if (oldXs != null && oldYs != null) {
+                GetCurveXs(curve)?.AddRange(oldXs);
+                GetCurveYs(curve)?.AddRange(oldYs);
+            }
+            if (setDots && curve != null) {
+                curve.dots = oldDots?.ToList();
+            }
+        }
+        // The steps of one drag: only its start and its end matter for undo.
+        public override bool CanMerge(IList<UCommand> commands) {
+            return commands.Count > 1 && commands.All(c => c is MergedSetCurveCommand other
+                && other.Part == Part && other.abbr == abbr && other.setReal == setReal && other.setDots == setDots);
+        }
+        public override UCommand Merge(IList<UCommand> commands) {
+            var first = (MergedSetCurveCommand)commands.First();
+            return new MergedSetCurveCommand(project, Part, abbr, first.oldXs, first.oldYs, newXs, newYs, setReal) {
+                oldDots = first.oldDots,
+                newDots = newDots,
+                setDots = setDots,
+            };
         }
         private List<int>? GetCurveXs(UCurve? curve) {
             return setReal ? curve?.realXs : curve?.xs;
@@ -523,7 +552,6 @@ namespace OpenUtau.Core {
         readonly int[] ys;
         int[]? oldXs;
         int[]? oldYs;
-        int[]? oldBreaks;
         public PasteCurveCommand(UProject project, UVoicePart part, string abbr, IEnumerable<int> xs, IEnumerable<int> ys) : base(part) {
             this.project = project;
             this.abbr = abbr;
@@ -533,7 +561,6 @@ namespace OpenUtau.Core {
             var curve = part.curves.FirstOrDefault(c => c.abbr == abbr);
             oldXs = curve?.xs.ToArray();
             oldYs = curve?.ys.ToArray();
-            oldBreaks = curve?.breaks?.ToArray();
         }
         public PasteCurveCommand(UProject project, UVoicePart part, string abbr, int startX, int startY, int endX, int endY) : base(part) {
             this.project = project;
@@ -544,7 +571,6 @@ namespace OpenUtau.Core {
             var curve = part.curves.FirstOrDefault(c => c.abbr == abbr);
             oldXs = curve?.xs.ToArray();
             oldYs = curve?.ys.ToArray();
-            oldBreaks = curve?.breaks?.ToArray();
         }
         public override string ToString() => "Edit Curve";
         public override void Execute() {
@@ -558,22 +584,30 @@ namespace OpenUtau.Core {
 
                 var xs = this.xs.ToList();
                 var ys = this.ys.ToList();
-                int empty = Util.ExpressionDefaultResolver.GetEffectiveDefaultInt(project, track, abbr);
                 xs.Insert(0, xs[0] - UCurve.interval);
-                ys.Insert(0, curve.Sample(xs[0], empty));
+                ys.Insert(0, curve.Sample(xs[0]));
                 xs.Add(xs.Last() + UCurve.interval);
-                ys.Add(curve.Sample(xs.Last(), empty));
+                ys.Add(curve.Sample(xs.Last()));
                 ys = ys.Select(y => (int)Math.Clamp(y, descriptor.min, descriptor.max)).ToList();
 
-                curve.Set(xs.First(), ys.First(), xs.First(), ys.First(), empty);
-                curve.Set(xs.Last(), ys.Last(), xs.Last(), ys.Last(), empty);
+                curve.Set(xs.First(), ys.First(), xs.First(), ys.First());
+                curve.Set(xs.Last(), ys.Last(), xs.Last(), ys.Last());
                 for (int i = 0; i < xs.Count - 1; i++) {
-                    curve.Set(xs[i + 1], ys[i + 1], xs[i], ys[i], empty);
+                    curve.Set(xs[i + 1], ys[i + 1], xs[i], ys[i]);
                 }
             }
         }
         public override void Unexecute() {
-            CurveCommandUtil.RestoreCurvePoints(Part.curves.FirstOrDefault(c => c.abbr == abbr), oldXs, oldYs, oldBreaks);
+            var curve = Part.curves.FirstOrDefault(c => c.abbr == abbr);
+            if (curve == null) {
+                return;
+            }
+            curve.xs.Clear();
+            curve.ys.Clear();
+            if (oldXs != null && oldYs != null) {
+                curve.xs.AddRange(oldXs);
+                curve.ys.AddRange(oldYs);
+            }
         }
     }
 
@@ -581,7 +615,6 @@ namespace OpenUtau.Core {
         readonly string abbr;
         readonly int[] oldXs;
         readonly int[] oldYs;
-        readonly int[] oldBreaks;
         public ClearCurveCommand(UVoicePart part, string abbr) : base(part) {
             this.abbr = abbr;
             Key = abbr;
@@ -589,7 +622,6 @@ namespace OpenUtau.Core {
             if (curve != null) {
                 oldXs = curve.xs.ToArray();
                 oldYs = curve.ys.ToArray();
-                oldBreaks = curve.breaks?.ToArray();
             }
         }
         public override string ToString() => "Clear Curve";
@@ -598,32 +630,15 @@ namespace OpenUtau.Core {
             if (curve != null) {
                 curve.xs.Clear();
                 curve.ys.Clear();
-                curve.breaks?.Clear();
             }
         }
         public override void Unexecute() {
-            CurveCommandUtil.RestoreCurvePoints(Part.curves.FirstOrDefault(curve => curve.abbr == abbr), oldXs, oldYs, oldBreaks);
-        }
-    }
-
-    static class CurveCommandUtil {
-        public static void RestoreCurvePoints(UCurve? curve, int[]? xs, int[]? ys, int[]? breaks) {
-            if (curve == null) {
-                return;
-            }
-            curve.xs.Clear();
-            curve.ys.Clear();
-            if (xs != null && ys != null) {
-                curve.xs.AddRange(xs);
-                curve.ys.AddRange(ys);
-            }
-            if (curve.breaks == null) {
-                curve.breaks = new List<int>();
-            } else {
-                curve.breaks.Clear();
-            }
-            if (breaks != null) {
-                curve.breaks.AddRange(breaks);
+            var curve = Part.curves.FirstOrDefault(curve => curve.abbr == abbr);
+            if (curve != null && oldXs != null && oldYs != null) {
+                curve.xs.Clear();
+                curve.xs.AddRange(oldXs);
+                curve.ys.Clear();
+                curve.ys.AddRange(oldYs);
             }
         }
     }

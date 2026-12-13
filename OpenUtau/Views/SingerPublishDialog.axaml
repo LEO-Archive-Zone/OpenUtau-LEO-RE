@@ -5,6 +5,7 @@
         xmlns:vm="using:OpenUtau.App.ViewModels"
         xmlns:c="using:OpenUtau.App.Controls"
         mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="600"
+        x:DataType="vm:SingerPublishViewModel"
         x:Class="OpenUtau.App.Views.SingerPublishDialog"
         Icon="/Assets/open-utau.ico"
         WindowStartupLocation="CenterScreen"
@@ -13,11 +14,8 @@
   <Window.Styles>
     <StyleInclude Source="/Styles/PianoRollStyles.axaml"/>
   </Window.Styles>
-  <Grid Margin="{Binding $parent.WindowDecorationMargin}">
-    <ScrollViewer Classes="workspaceScroll workspaceDockPanelScroll"
-                  HorizontalScrollBarVisibility="Disabled"
-                  VerticalScrollBarVisibility="Auto"
-                  AllowAutoHide="False">
+  <Grid Margin="{Binding $parent[Window].WindowDecorationMargin}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible">
       <StackPanel Margin="5">
         <TextBlock Text="{DynamicResource singers.publish.description}"/>
         <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="25" VerticalAlignment="Center" Margin="4">

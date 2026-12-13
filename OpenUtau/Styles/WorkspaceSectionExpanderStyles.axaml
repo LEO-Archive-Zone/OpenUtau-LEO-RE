@@ -183,8 +183,7 @@
   <Style Selector="ComboBox.workspacePanelCombo /template/ Border#PopupBorder">
     <Setter Property="Background" Value="{DynamicResource TrackBackgroundAltBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource MutedIconBrush}"/>
-    <!-- Equal inset on all sides for list pills (scrollbar position left as before). -->
-    <Setter Property="Padding" Value="4"/>
+    <Setter Property="Padding" Value="0"/>
     <Setter Property="Margin" Value="0"/>
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
@@ -239,8 +238,8 @@
     <Setter Property="Theme" Value="{x:Null}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
-    <Setter Property="Height" Value="28"/>
-    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="MinHeight" Value="24"/>
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Margin" Value="0"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -248,14 +247,13 @@
       <ControlTemplate TargetType="ComboBoxItem">
         <Border x:Name="HoverFill"
                 Background="Transparent"
-                CornerRadius="6"
-                Margin="0,1"
+                CornerRadius="0"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Stretch">
           <ContentPresenter x:Name="PART_ContentPresenter"
                             Margin="6,0"
                             Background="Transparent"
-                            CornerRadius="6"
+                            CornerRadius="0"
                             Content="{TemplateBinding Content}"
                             ContentTemplate="{TemplateBinding ContentTemplate}"
                             HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -284,11 +282,6 @@
   <Style Selector="ComboBox.workspacePanelCombo ComboBoxItem:selected /template/ Border#HoverFill,
           ComboBox.workspacePanelCombo ComboBoxItem:selected:pointerover /template/ Border#HoverFill">
     <Setter Property="Background" Value="{DynamicResource SelectedTrackAccentLightBrushSemi}"/>
-  </Style>
-  <!-- Ordinal in selected dropdown row: same foreground as name (accent bg kills muted color). -->
-  <Style Selector="ComboBox.workspacePanelCombo ComboBoxItem:selected TextBlock.expDefaultLabelOrdinal,
-          ComboBox.workspacePanelCombo ComboBoxItem:selected:pointerover TextBlock.expDefaultLabelOrdinal">
-    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
   </Style>
 
   <Style Selector="TextBox.workspacePanelTextBox,

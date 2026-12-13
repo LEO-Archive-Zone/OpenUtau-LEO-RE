@@ -220,7 +220,7 @@ namespace OpenUtau.Plugin.Builtin
         }
 
         string[] IG2pSymbols.GetSymbols(Note note) {
-            return GetSymbols(note) ?? Array.Empty<string>();
+            return GetSymbols(note); // public API to allow access to internal plugins.
         }
     }
 }

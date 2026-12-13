@@ -5,6 +5,7 @@ using OpenUtau.Api;
 using OpenUtau.Core.G2p;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Plugin.Builtin;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 
 namespace OpenUtau.Core.Voicevox {
@@ -357,7 +358,7 @@ namespace OpenUtau.Core.Voicevox {
         }
 
         private string ToHiragana(string romaji) {
-            var hiragana = WanaKana.ToHiragana(romaji);
+            var hiragana = KanaRomaji.ToHiragana(romaji);
             return hiragana;
         }
     }

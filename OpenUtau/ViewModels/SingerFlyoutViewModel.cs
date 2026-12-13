@@ -14,11 +14,12 @@ using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using Serilog;
 
 namespace OpenUtau.App.ViewModels {
-    public sealed class SingerFlyoutSeparatorViewModel { }
+    public sealed partial class SingerFlyoutSeparatorViewModel { }
 
     public partial class SingerTileViewModel : ViewModelBase {
         public USinger Singer { get; }
@@ -100,7 +101,7 @@ namespace OpenUtau.App.ViewModels {
     /// <summary>
     /// A singer type chip of the flyout's filter row. One-hot: All alone, or exactly one type.
     /// </summary>
-    public class SingerTypeChipViewModel : ViewModelBase {
+    public partial class SingerTypeChipViewModel : ViewModelBase {
         /// <summary>Null for the "All" chip.</summary>
         public USingerType? Type { get; }
         public string Label { get; }
@@ -119,7 +120,7 @@ namespace OpenUtau.App.ViewModels {
         /// <summary>How many recent singers to show above the separator.</summary>
         public const int MaxRecentDisplayed = 5;
 
-        static readonly USingerType[] TypeFilterOrder = {
+        public static readonly USingerType[] TypeFilterOrder = {
             USingerType.Classic,
             USingerType.DiffSinger,
             USingerType.Enunu,

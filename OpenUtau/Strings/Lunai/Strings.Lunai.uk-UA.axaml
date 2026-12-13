@@ -5,26 +5,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <system:String x:Key="context.part.generateharmonies">Створити гармонії...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">Створити дабл-вокал...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">Створити дабл-вокал</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">Створення дабл-вокалу</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">Створити дабл-вокал</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Кількість даблів</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Етапи</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Клонує вибрану DiffSinger-партію на новий трек, потім опційно рандомізує таймінги фонем, варпає пітч і додає нову генерацію пітчу.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Згенерувати пітч DiffSinger і додати до наявної</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">За замовчуванням усі етапи увімкнені. Вимкніть непотрібні.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Макс. офсет (тіки)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Експресія пітчу (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Рандомізувати таймінги фонем</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Розтягнути наявну криву пітчу під нові таймінги</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Злиття кривих пітчу...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Клонування треку та партії...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Готово</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Побудова фонем...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Побудова фраз рендеру...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Генерація пітчу DiffSinger...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Рандомізація таймінгів і варп пітчу...</system:String>
 
   <system:String x:Key="dialogs.about.close">Закрити</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">Показано вбудований список учасників.</system:String>
@@ -47,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">Експорт скрипта DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.variance">Параметри variance</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Увімкніть кеш тензорів DiffSinger в налаштуваннях, щоб експортувати криві параметрів variance.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">Створити гармонії</system:String>
+  <system:String x:Key="dialogs.harmony.caption">Створення гармоній</system:String>
   <system:String x:Key="dialogs.harmony.description">Створити нові треки гармоній на основі вибраної партії. Ноти транспонуються діатонічно в обраній тональності.</system:String>
   <system:String x:Key="dialogs.harmony.hint">Для кожного вибраного голосу створюється новий трек під вихідним із транспонованими нотами. Виконавець і налаштування копіюються з вихідного треку.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">Голоси гармонії</system:String>
@@ -151,7 +131,6 @@
   <system:String x:Key="phoneme.show.error">Alt + клацання — повний текст помилки</system:String>
 
   <system:String x:Key="pianoroll.menu.part.generateharmonies">Створити гармонії...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">Створити дабл-вокал...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(застаріле)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">Розгорнути піанорол на все вікно</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">Режим запису для TikTok</system:String>
@@ -270,6 +249,7 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">Показувати попередній перегляд шляху камери</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">Поріг у півтонах</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">Вертикальна позиція ноти</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">Локальний перезйом pitch DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">Показувати попередній перегляд акустичного F0-патча на піаноролі</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">Інтерполяція F0 на глухих приголосних DiffSinger (експериментально)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">Пошук за назвою або клавішею...</system:String>
@@ -279,11 +259,6 @@
   <system:String x:Key="prefs.shortcuts.listening">Натисніть клавіші...</system:String>
 
   <system:String x:Key="progress.diffsinger.preset">Пресет DiffSinger {0} застосовано (акустика {1}, variance {2}, pitch {3})</system:String>
-  <system:String x:Key="progress.splash.starting">Запуск…</system:String>
-  <system:String x:Key="progress.splash.tools">Завантаження ресемплерів і wavtools…</system:String>
-  <system:String x:Key="progress.splash.plugins">Завантаження плагінів…</system:String>
-  <system:String x:Key="progress.splash.audio">Ініціалізація звуку…</system:String>
-  <system:String x:Key="progress.splash.ui">Відкриття редактора…</system:String>
 
   <system:String x:Key="shortcut.ClearSelection">Зняти виділення</system:String>
   <system:String x:Key="shortcut.Copy">Копіювати</system:String>
@@ -395,7 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">Закрити панель</system:String>
   <system:String x:Key="workspace.panel.expressions">Вирази проєкту</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Відтінок голосу для нових нот</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Відтінок за замовчуванням</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Відкрити на панелі виразів</system:String>
   <system:String x:Key="workspace.panel.expressions.styles">Стилі виконавця</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.delete">Видалити стиль</system:String>

@@ -1,30 +1,10 @@
-<!--Lunai overlay for id-ID. Not managed by Crowdin.-->
+﻿<!--Lunai overlay for id-ID. Not managed by Crowdin.-->
 <!--Professional UI translation of Lunai-only strings.-->
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <system:String x:Key="context.part.generateharmonies">Buat harmoni...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">Buat double vocal...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">Buat double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">Membuat double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">Buat double vocal</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Number of doubles</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Steps</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Clone the selected DiffSinger part onto a new track, then optionally randomize phoneme timings, warp the pitch curve, and blend a new pitch generation.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Generate DiffSinger pitch and add to existing curve</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">All steps are enabled by default. Turn off any step you want to skip.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Max offset (ticks)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Pitch expression (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Randomize phoneme timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Warp existing pitch curve to new timings</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Merging pitch curves...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Cloning track and part...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Done</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Building phonemes...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Building render phrases...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Generating DiffSinger pitch...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Randomizing phoneme timings and warping pitch...</system:String>
 
   <system:String x:Key="dialogs.about.close">Tutup</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">Menampilkan daftar kontributor bawaan.</system:String>
@@ -47,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">Ekspor skrip DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.variance">Parameter variasi</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Aktifkan cache tensor DiffSinger di Preferensi untuk mengekspor kurva parameter variasi.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">Buat harmoni</system:String>
+  <system:String x:Key="dialogs.harmony.caption">Buat Harmoni</system:String>
   <system:String x:Key="dialogs.harmony.description">Buat trek harmoni baru dari bagian yang dipilih. Not ditransposisi secara diatonik dalam kunci yang dipilih.</system:String>
   <system:String x:Key="dialogs.harmony.hint">Setiap suara yang dipilih membuat trek baru di bawah sumber dengan not yang ditransposisi. Penyanyi dan pengaturan disalin dari trek sumber.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">Suara harmoni</system:String>
@@ -151,7 +131,6 @@
   <system:String x:Key="phoneme.show.error">Alt + Klik untuk melihat kesalahan lengkap</system:String>
 
   <system:String x:Key="pianoroll.menu.part.generateharmonies">Buat harmoni...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">Buat double vocal...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(warisan)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">Perluas piano roll di jendela</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">Mode rekaman TikTok</system:String>
@@ -270,6 +249,7 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">Tampilkan pratinjau jalur kamera</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">Ambang semiton</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">Posisi vertikal not</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">Pengambilan Ulang Nada Lokal DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">Tampilkan pratinjau patch F0 akustik di piano roll</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">Interpolasi F0 konsonan tak bersuara DiffSinger (eksperimental)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">Cari berdasarkan nama atau tombol...</system:String>
@@ -390,7 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">Tutup panel</system:String>
   <system:String x:Key="workspace.panel.expressions">Project Expressions</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default voice color for new notes</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Default color</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Open in expression panel</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.singer">Penyanyi</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.savedwith">Disimpan dengan</system:String>

@@ -1,8 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using OpenUtau.Core.Util;
 using Serilog;
@@ -20,17 +20,12 @@ namespace OpenUtau.Core {
     public enum OnnxRunnerChoice {
         Default,
         CPU,
+        CPUForCoreML,
     }
 
     public class Onnx {
-#if ONNXRUNTIME_CUDA
-        // Windows CUDA package (#2624): require Toolkit runtime + driver ≥12.8, else fall back to CPU options.
-        private static bool cudaAvailable = OS.IsWindows()
-            ? CudaGpuDetector.IsCudaAvailable(12, 8) && CudaGpuDetector.IsCuDnnAvailable() && CudaGpuDetector.IsCudaRuntimeAvailable()
-            : OS.IsLinux() && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
-#else
+
         private static bool cudaAvailable = OS.IsLinux() && CudaGpuDetector.IsCudaAvailable() && CudaGpuDetector.IsCuDnnAvailable();
-#endif
 
         private static readonly Dictionary<int, OrtEpDevice> devices = initializeDevices();
 
@@ -39,141 +34,22 @@ namespace OpenUtau.Core {
             var ortDevices = env.GetEpDevices();
 
             return ortDevices
-                .Where(device => device.EpName.Contains("dml", StringComparison.OrdinalIgnoreCase))
+                .Where(device => device.EpName.ToLower().Contains("dml"))
                 .Select((device, index) => new { index, device })
-                .Where(x => !WindowsGpuDetector.IsIndirectDisplayAdapter(x.device.HardwareDevice.Metadata.Entries))
                 .ToDictionary(x => x.index, x => x.device);
-        }
-
-        // ---- WebGPU plugin execution provider ----------------------------------
-        // The native WebGPU EP ships as a plugin library that has to be registered
-        // with OrtEnv before its devices show up in GetEpDevices(). It is only
-        // packaged for macOS here, so every other platform reports it unavailable.
-
-        /// <summary>EP name reported by the WebGPU plugin library.</summary>
-        private const string WebGpuEpName = "WebGpuExecutionProvider";
-        /// <summary>Registration name is arbitrary, only used to unregister.</summary>
-        private const string WebGpuRegistrationName = "openutau_webgpu";
-        /// <summary>Name of the plugin library inside Microsoft.ML.OnnxRuntime.EP.WebGpu.</summary>
-        private const string WebGpuLibraryName = "libonnxruntime_providers_webgpu.dylib";
-
-        /// <summary>Minimum ONNX Runtime the plugin library actually works with. The
-        /// package advertises "1.24.4 or later", but its binary is built against ORT
-        /// API 30: 1.24.x kills the process natively while an InferenceSession is
-        /// created, and 1.26.x rejects the library outright, so both are unusable.</summary>
-        private const int WebGpuMinMajor = 1;
-        private const int WebGpuMinMinor = 30;
-
-        private static readonly object webGpuLock = new object();
-        private static bool webGpuInitialized;
-        private static bool webGpuReady;
-        private static List<OrtEpDevice> webGpuDevices = new List<OrtEpDevice>();
-
-        private static void EnsureWebGpuInitialized() {
-            lock (webGpuLock) {
-                if (webGpuInitialized) {
-                    return;
-                }
-                webGpuInitialized = true;
-                webGpuReady = RegisterWebGpu();
-            }
-        }
-
-        private static bool RegisterWebGpu() {
-            if (!OS.IsMacOS()) {
-                return false;
-            }
-            try {
-                var env = OrtEnv.Instance();
-                string version = env.GetVersionString();
-                if (!OnnxRuntimeVersion.IsAtLeast(version, WebGpuMinMajor, WebGpuMinMinor)) {
-                    Log.Warning("WebGPU runner needs ONNX Runtime {Major}.{Minor} or newer, but {Version} is loaded.",
-                        WebGpuMinMajor, WebGpuMinMinor, version);
-                    return false;
-                }
-                string? libraryPath = findWebGpuLibrary();
-                if (libraryPath == null) {
-                    Log.Information("WebGPU runner is not available: {Library} was not found next to the executable.",
-                        WebGpuLibraryName);
-                    return false;
-                }
-                env.RegisterExecutionProviderLibrary(WebGpuRegistrationName, libraryPath);
-                var found = env.GetEpDevices()
-                    .Where(device => string.Equals(device.EpName, WebGpuEpName, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-                if (found.Count == 0) {
-                    Log.Warning("WebGPU runner loaded {Library} but it reported no devices.", libraryPath);
-                    return false;
-                }
-                webGpuDevices = found;
-                Log.Information("WebGPU runner is ready with {Count} device(s).", found.Count);
-                for (int i = 0; i < found.Count; i++) {
-                    // Logged in full because a second entry can be the same physical GPU
-                    // enumerated twice, and picking it aborts the process (see getGpuInfo).
-                    Log.Information("WebGPU device {Index}: {Description} [{Metadata}]", i,
-                        describe(found[i]),
-                        string.Join(", ", found[i].HardwareDevice.Metadata.Entries.Select(entry => $"{entry.Key}={entry.Value}")));
-                }
-                return true;
-            } catch (Exception e) {
-                // Registration validates the plugin ABI, so a mismatched core fails
-                // here with a managed exception rather than at session creation.
-                Log.Error(e, "Failed to register the WebGPU execution provider.");
-                return false;
-            }
-        }
-
-        /// <summary>Locates the plugin library in the places a framework dependent
-        /// build, an app bundle or a flat output directory put it.</summary>
-        private static string? findWebGpuLibrary() {
-            string baseDir = AppContext.BaseDirectory;
-            // The package ships the library with a "lib" prefix on macOS; keep the
-            // unprefixed name as a fallback so a packaging change does not silently
-            // disable the runner.
-            string[] names = { WebGpuLibraryName, "onnxruntime_providers_webgpu.dylib" };
-            var candidates = names
-                .SelectMany(name => new[] {
-                    Path.Combine(baseDir, name),
-                    Path.Combine(baseDir, "runtimes", "osx-arm64", "native", name),
-                    Path.Combine(baseDir, "..", "Resources", name),
-                });
-            foreach (var candidate in candidates) {
-                try {
-                    string full = Path.GetFullPath(candidate);
-                    if (File.Exists(full)) {
-                        return full;
-                    }
-                } catch (Exception) {
-                    // A malformed path is simply not a candidate.
-                }
-            }
-            return null;
-        }
-
-        /// <summary>Whether the WebGPU plugin EP is registered and reported a device.</summary>
-        public static bool IsWebGpuAvailable() {
-            EnsureWebGpuInitialized();
-            return webGpuReady;
         }
 
         public static List<string> getRunnerOptions() {
             if (OS.IsWindows()) {
-#if ONNXRUNTIME_CUDA
-                return cudaAvailable
-                    ? new List<string> { "CPU", "CUDA" }
-                    : new List<string> { "CPU" };
-#else
                 return new List<string> {
                 "CPU",
                 "DirectML"
                 };
-#endif
             } else if (OS.IsMacOS()) {
-                var options = new List<string> { "CPU" };
-                if (IsWebGpuAvailable()) {
-                    options.Add("WebGPU");
-                }
-                return options;
+                return new List<string> {
+                "CPU",
+                "CoreML"
+                };
             } else if (cudaAvailable) {
                 return new List<string> {
                 "CPU",
@@ -186,57 +62,41 @@ namespace OpenUtau.Core {
                 };
             }
             return new List<string> {
-                "CPU"
+                "CPU"        
             };
-        }
-
-        private static string describe(OrtEpDevice device) {
-            foreach (var item in device.HardwareDevice.Metadata.Entries) {
-                if (item.Key.ToLower() == "description") {
-                    return $"{item.Value} ({device.HardwareDevice.Type})";
-                }
-            }
-            return $"{device.EpName} {device.HardwareDevice.Vendor} ({device.HardwareDevice.Type})";
         }
 
         public static List<GpuInfo> getGpuInfo() {
             if (cudaAvailable) {
                 return CudaGpuDetector.GetCudaDevices();
-            }
-
+            }         
+     
             if (OS.IsAndroid()) {
                 return new List<GpuInfo>{new GpuInfo {
                     deviceId = 0, // eliminate exception of taking OnnxGpuOptions[0]
                 }};
             }
-            if (OS.IsMacOS()) {
-                if (!IsWebGpuAvailable()) {
-                    return new List<GpuInfo>();
-                }
-                // Every enumerated device is offered. Which index actually works is not
-                // stable across machines (there are reports of the second entry rendering
-                // while the first does not), so the picker must not assume index 0 is the
-                // good one. A device that cannot be used aborts the process inside the
-                // plugin (ep::adapter::CreateTensorFromApiValue -> std::terminate,
-                // microsoft/onnxruntime#33557), which no managed fallback can catch, so
-                // the list is logged in full - see RegisterWebGpu - to make the next
-                // report diagnosable.
-                return webGpuDevices
-                    .Select((device, index) => new GpuInfo { deviceId = index, description = describe(device) })
-                    .ToList();
-            }
 
             List<GpuInfo> gpuList = new List<GpuInfo>();
-            // devices already excludes non-DirectML EPs and virtual/indirect adapters; keys are enumeration indexes.
-            foreach (var entry in devices) {
+            var env = OrtEnv.Instance();
+            var ortDevices = env.GetEpDevices();
+
+            var i = 0;
+            foreach (var device in ortDevices.Where(device => device.EpName.ToLower().Contains("dml"))) {
+                var description = "";
+                foreach (var item in device.HardwareDevice.Metadata.Entries) {
+                    if (item.Key.ToLower() == "description") {
+                        description = $"{item.Value} ({device.HardwareDevice.Type})";
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(description)) { // fallback
+                    description = $"{device.EpName} {device.HardwareDevice.Vendor} ({device.HardwareDevice.Type})";
+                }
+                devices[i] = device;
                 gpuList.Add(new GpuInfo {
-                    deviceId = entry.Key,
-                    description = describe(entry.Value),
-                });
-            }
-            if (gpuList.Count == 0) {
-                gpuList.Add(new GpuInfo {
-                    deviceId = 0,
+                    deviceId = i++,
+                    description = description
                 });
             }
             return gpuList;
@@ -250,8 +110,6 @@ namespace OpenUtau.Core {
                 runner = runnerOptions[0];
             }
             if (!runnerOptions.Contains(runner)) {
-                // Happens after a runner is dropped, e.g. CoreML on macOS.
-                Log.Information("Machine learning runner \"{Runner}\" is no longer available, using CPU.", runner);
                 runner = "CPU";
             }
             return runner;
@@ -262,21 +120,6 @@ namespace OpenUtau.Core {
             return getRunner() == "CPU";
         }
 
-        /// <summary>
-        /// True when ONNX inference should be treated as process-wide serialized:
-        /// any non-CPU runner (DirectML / WebGPU / CUDA / NNAPI), or leftover accelerator
-        /// sessions after the preference was switched back to CPU.
-        /// Callers that optionally skip a global lock on pure CPU should consult this.
-        /// DiffSinger currently always takes its LifecycleLock; this API is the shared
-        /// source of truth for “is an accelerator session possibly live?”.
-        /// </summary>
-        public static bool NeedsProcessWideInferenceGate() {
-            if (!IsCpuRunner()) {
-                return true;
-            }
-            return dmlInUse || webGpuInUse;
-        }
-
         /// <summary>Serializes DirectML session creation, inference and disposal. The Windows
         /// DirectML build of ONNX Runtime kills the process natively when those overlap, and the
         /// package is frozen at 1.24.4, so the ORT-side fixes will never ship as an upgrade.</summary>
@@ -285,15 +128,6 @@ namespace OpenUtau.Core {
         /// <summary>Whether sessions created now run on the DirectML execution provider.</summary>
         public static bool IsDmlRunner() {
             return getRunner() == "DirectML";
-        }
-
-        public static bool IsCudaRunner() {
-            return getRunner() == "CUDA";
-        }
-
-        /// <summary>Whether sessions created now run on the WebGPU plugin execution provider.</summary>
-        public static bool IsWebGpuRunner() {
-            return getRunner() == "WebGPU";
         }
 
         private readonly struct DmlScope : IDisposable {
@@ -313,18 +147,9 @@ namespace OpenUtau.Core {
         /// engaged for them; a process that never used DirectML keeps the no-op scope.</summary>
         private static volatile bool dmlInUse;
 
-        /// <summary>Set when a WebGPU session has been created in this process. Concurrent
-        /// <c>Run</c> across WebGPU sessions is unsafe (microsoft/onnxruntime#32561). Unlike
-        /// DirectML, <see cref="EnterDmlScope"/> does not cover WebGPU — callers that skip a
-        /// global lock on CPU must still honor <see cref="NeedsProcessWideInferenceGate"/>.</summary>
-        private static volatile bool webGpuInUse;
-
         /// <summary>Takes <see cref="DmlLock"/> while DirectML session creation, Run or disposal
         /// can happen, which is while the DirectML runner is selected or once a DirectML session
-        /// exists. DirectML session creation, Run and disposal must stay inside it.
-        /// This deliberately does not cover the WebGPU runner: its reported failure mode is
-        /// concurrent Run across sessions (microsoft/onnxruntime#32561), which needs a lock over
-        /// every GPU session in the process rather than one provider's lock.</summary>
+        /// exists. DirectML session creation, Run and disposal must stay inside it.</summary>
         public static IDisposable EnterDmlScope() {
             // Lock first, then re-check the runner: a CPU->DirectML switch can land while this
             // thread is waiting on the lock, and a scope handed out as a no-op cannot be upgraded
@@ -343,85 +168,50 @@ namespace OpenUtau.Core {
             }
         }
 
-        /// <summary>Creates a session with the selected execution provider. A GPU provider
-        /// failure falls back to CPU: the DirectML graph compiler rejects some models it cannot
-        /// run, and the WebGPU EP can fail to build a pipeline for a model or a device.</summary>
+        /// <summary>Creates a session with the selected execution provider. A DirectML failure
+        /// falls back to CPU: the DML graph compiler rejects some models it cannot run.</summary>
         private static InferenceSession createSession(Func<InferenceSession> withProvider, Func<InferenceSession> cpu) {
-            if (IsDmlRunner()) {
-                // Before creating: whatever later runs on that session must keep the lock even if the
-                // preference switches to CPU while the session is cached.
-                dmlInUse = true;
-                lock (DmlLock) {
-                    try {
-                        return withProvider();
-                    } catch (Exception e) {
-                        Log.Warning(e, "Failed to create a DirectML inference session, falling back to CPU.");
-                        return cpu();
-                    }
-                }
+            if (!IsDmlRunner()) {
+                return withProvider();
             }
-            if (IsCudaRunner()) {
+            // Before creating: whatever later runs on that session must keep the lock even if the
+            // preference switches to CPU while the session is cached.
+            dmlInUse = true;
+            lock (DmlLock) {
                 try {
                     return withProvider();
                 } catch (Exception e) {
-                    Log.Warning(e, "Failed to create a CUDA inference session, falling back to CPU.");
+                    Log.Warning(e, "Failed to create a DirectML inference session, falling back to CPU.");
                     return cpu();
                 }
             }
-            if (IsWebGpuRunner()) {
-                // The WebGPU EP has no thread safety contract yet (concurrent Run across
-                // sessions crashes natively, microsoft/onnxruntime#32561), so only failures
-                // that surface as managed exceptions can be caught and degraded here.
-                webGpuInUse = true;
-                try {
-                    return withProvider();
-                } catch (Exception e) {
-                    Log.Warning(e, "Failed to create a WebGPU inference session, falling back to CPU.");
-                    return cpu();
-                }
-            }
-            return withProvider();
         }
 
-        private static OrtEpDevice getWebGpuDevice() {
-            EnsureWebGpuInitialized();
-            if (webGpuDevices.Count == 0) {
-                throw new InvalidOperationException("The WebGPU execution provider has no device.");
-            }
-            int index = Preferences.Default.OnnxGpu;
-            if (index < 0 || index >= webGpuDevices.Count) {
-                index = 0;
-            }
-            return webGpuDevices[index];
-        }
-
-        private static SessionOptions getOnnxSessionOptions() {
+        private static SessionOptions getOnnxSessionOptions(bool coremlEnableOnSubgraphs = false) {
             SessionOptions options = new SessionOptions();
             string runner = getRunner();
             switch (runner) {
                 case "DirectML":
-                    if (!TryResolveDirectMlDevice(out var dmlDevice)) {
-                        Log.Warning(
-                            "DirectML requested but no EP device is available (OnnxGpu={Gpu}); using CPU session options",
-                            Preferences.Default.OnnxGpu);
-                        break;
-                    }
+                    var d = devices[Preferences.Default.OnnxGpu];
                     options.AppendExecutionProvider(
                         OrtEnv.Instance(),
-                        new List<OrtEpDevice> { dmlDevice },
+                        new List<OrtEpDevice> { d },
                         new Dictionary<string, string> { }
                      );
                     break;
-                case "WebGPU":
-                    options.AppendExecutionProvider(
-                        OrtEnv.Instance(),
-                        new List<OrtEpDevice> { getWebGpuDevice() },
-                        new Dictionary<string, string> { }
-                     );
+                case "CoreML":
+                    // Note: MLProgram format has stricter validation and may fail with complex DiffSinger models
+                    // that have topological sorting issues (e.g., variance_predictor with diffusion embeddings)
+                    // so we always use NeuralNetwork format (default) as MLProgram fails with complex models.
+                    options.AppendExecutionProvider("CoreML", new Dictionary<string, string> {
+                        { "MLComputeUnits", "ALL" },
+                        { "RequireStaticInputShapes", "1"},
+                        { "ModelFormat", "NeuralNetwork"},
+                        { "EnableOnSubgraphs", coremlEnableOnSubgraphs ? "1" : "0" }  // Disable subgraph processing to avoid complex control flow issues
+                    });
                     break;
                 case "CUDA":
-                    options.AppendExecutionProvider_CUDA(
-                        CudaGpuDetector.ResolveDeviceId(CudaGpuDetector.GetCudaDevices(), Preferences.Default.OnnxGpu));
+                    options.AppendExecutionProvider_CUDA(Preferences.Default.OnnxGpu);
                     break;
                 case "NNAPI":
                     options.AppendExecutionProvider_Nnapi();
@@ -430,119 +220,53 @@ namespace OpenUtau.Core {
             return options;
         }
 
-        /// <summary>
-        /// Prefs may keep a stale OnnxGpu index (e.g. 1) after GPU count changes or prefs copy.
-        /// Fall back to the first available DirectML device instead of throwing KeyNotFoundException.
-        /// </summary>
-        static bool TryResolveDirectMlDevice(out OrtEpDevice device) {
-            device = null!;
-            int requested = Preferences.Default.OnnxGpu;
-            if (devices.TryGetValue(requested, out device!)) {
-                return true;
-            }
-            if (devices.Count == 0) {
-                // Static init may have been empty; refresh once from ORT.
-                _ = getGpuInfo();
-            }
-            if (devices.TryGetValue(requested, out device!)) {
-                return true;
-            }
-            if (devices.Count == 0) {
-                return false;
-            }
-            int fallbackId = devices.Keys.Min();
-            device = devices[fallbackId];
-            Log.Warning(
-                "OnnxGpu index {Requested} is not available among DirectML devices [{Available}]; using {Fallback}",
-                requested,
-                string.Join(", ", devices.Keys.OrderBy(k => k)),
-                fallbackId);
-            if (Preferences.Default.OnnxGpu != fallbackId) {
-                Preferences.Default.OnnxGpu = fallbackId;
-                Preferences.Save();
-            }
-            return true;
-        }
-
-        /// <summary>
-        /// CUDA EP loads external-data models more reliably from a path than from a byte[].
-        /// Cache the bytes under CachePath so repeated loads reuse the same file.
-        /// </summary>
-        private static string getCachedModelPath(byte[] model) {
-            Directory.CreateDirectory(PathManager.Inst.CachePath);
-            string hash = Convert.ToHexString(SHA256.HashData(model));
-            string modelPath = Path.Combine(PathManager.Inst.CachePath, $"onnx-{hash}.onnx");
-            if (File.Exists(modelPath)) {
-                return modelPath;
-            }
-            string tempPath = $"{modelPath}.{Guid.NewGuid():N}.tmp";
-            try {
-                File.WriteAllBytes(tempPath, model);
-                try {
-                    File.Move(tempPath, modelPath, false);
-                } catch (IOException) when (File.Exists(modelPath)) {
-                }
-            } finally {
-                if (File.Exists(tempPath)) {
-                    File.Delete(tempPath);
-                }
-            }
-            return modelPath;
-        }
-
         public static InferenceSession getInferenceSession(byte[] model, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default) {
-            if (runnerChoice == OnnxRunnerChoice.CPU) {
+            if (runnerChoice == OnnxRunnerChoice.CPU ||
+                (runnerChoice == OnnxRunnerChoice.CPUForCoreML && Preferences.Default.OnnxRunner == "CoreML")) {
                 return new InferenceSession(model);
-            }
-            // CUDA: load from a cached path (external data / EP quirks with in-memory models).
-            if (getRunner() == "CUDA") {
-                return CreateAcceleratorSession(() => createSession(
+            } else {
+                // Try with CoreML subgraphs enabled first, fallback to default if it fails
+                if (OS.IsMacOS() && Preferences.Default.OnnxRunner == "CoreML") {
+                    try {
+                        using var subgraphOptions = getOnnxSessionOptions(coremlEnableOnSubgraphs: true);
+                        return new InferenceSession(model, subgraphOptions);
+                    } catch (Exception e) {
+                        Log.Warning(e, "Failed to create session with CoreML subgraphs enabled, falling back to default settings");
+                    }
+                }
+                // The usings hold the SessionOptions alive across the native session creation: the
+                // binding passes options.Handle as a raw pointer and never looks at options again,
+                // so a GC could otherwise finalize the managed options and free the native ones
+                // while the native call is still running.
+                return createSession(
                     () => {
                         using var options = getOnnxSessionOptions();
-                        return new InferenceSession(getCachedModelPath(model), options);
+                        return new InferenceSession(model, options);
                     },
-                    () => new InferenceSession(model)));
+                    () => new InferenceSession(model));
             }
-            // The usings hold the SessionOptions alive across the native session creation: the
-            // binding passes options.Handle as a raw pointer and never looks at options again,
-            // so a GC could otherwise finalize the managed options and free the native ones
-            // while the native call is still running.
-            return CreateAcceleratorSession(() => createSession(
-                () => {
-                    using var options = getOnnxSessionOptions();
-                    return new InferenceSession(model, options);
-                },
-                () => new InferenceSession(model)));
         }
 
         public static InferenceSession getInferenceSession(string modelPath, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default) {
-            if (runnerChoice == OnnxRunnerChoice.CPU) {
+            if (runnerChoice == OnnxRunnerChoice.CPU ||
+                (runnerChoice == OnnxRunnerChoice.CPUForCoreML && Preferences.Default.OnnxRunner == "CoreML")) {
                 return new InferenceSession(modelPath);
-            }
-            return CreateAcceleratorSession(() => createSession(
-                () => {
-                    using var options = getOnnxSessionOptions();
-                    return new InferenceSession(modelPath, options);
-                },
-                () => new InferenceSession(modelPath)));
-        }
-
-        /// <summary>
-        /// Breadcrumb + crash report for accelerator session create. Does not change runner prefs.
-        /// Managed failures are rethrown so the render pipeline can show them; native AV still
-        /// kills the process, but leaves evidence for CrashReport on the next launch.
-        /// </summary>
-        static InferenceSession CreateAcceleratorSession(Func<InferenceSession> factory) {
-            CrashReport.MarkOnnxSessionCreateStarting();
-            try {
-                var session = factory();
-                CrashReport.MarkOnnxSessionCreateFinished();
-                return session;
-            } catch (Exception e) {
-                CrashReport.MarkOnnxSessionCreateFinished();
-                CrashReport.Write(e, "onnx-session-create", writeDump: false);
-                Log.Error(e, "ONNX accelerator session create failed");
-                throw;
+            } else {
+                // Try with CoreML subgraphs enabled first, fallback to default if it fails
+                if (OS.IsMacOS() && Preferences.Default.OnnxRunner == "CoreML") {
+                    try {
+                        using var subgraphOptions = getOnnxSessionOptions(coremlEnableOnSubgraphs: true);
+                        return new InferenceSession(modelPath, subgraphOptions);
+                    } catch (Exception e) {
+                        Log.Warning(e, "Failed to create session with CoreML subgraphs enabled, falling back to default settings");
+                    }
+                }
+                return createSession(
+                    () => {
+                        using var options = getOnnxSessionOptions();
+                        return new InferenceSession(modelPath, options);
+                    },
+                    () => new InferenceSession(modelPath));
             }
         }
 

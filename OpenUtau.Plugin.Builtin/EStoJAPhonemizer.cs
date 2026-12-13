@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenUtau.Api;
 using OpenUtau.Core.G2p;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 
 namespace OpenUtau.Plugin.Builtin {
@@ -495,7 +496,7 @@ namespace OpenUtau.Plugin.Builtin {
                         cons = ConditionalAlt[cons];
                         phonemes.Add(TryVcv(prevV, cons, syllable.tone));
                     }
-                    prevV = WanaKana.ToRomaji(cons).Last<char>().ToString();
+                    prevV = KanaRomaji.ToRomaji(cons).Last<char>().ToString();
                 }
             }
 
@@ -609,7 +610,7 @@ namespace OpenUtau.Plugin.Builtin {
                     }
                 }
 
-                prevV = WanaKana.ToRomaji(solo).Last<char>().ToString();
+                prevV = KanaRomaji.ToRomaji(solo).Last<char>().ToString();
             }
 
             if (ending.IsEndingV) {
@@ -665,7 +666,7 @@ namespace OpenUtau.Plugin.Builtin {
             return HasOto(cv, tone) ? cv : HasOto(alt, tone) ? alt : cv;
         }
         private string ToHiragana(string romaji) {
-            var hiragana = WanaKana.ToHiragana(romaji);
+            var hiragana = KanaRomaji.ToHiragana(romaji);
             hiragana = hiragana.Replace("ゔ", "ヴ");
             return hiragana;
         }

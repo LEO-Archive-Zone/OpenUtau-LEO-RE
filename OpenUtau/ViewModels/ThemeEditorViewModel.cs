@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Reactive.Linq;
 using Avalonia.Media;
 using OpenUtau.Colors;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels;
@@ -19,7 +20,7 @@ public partial class OpenDockedThemeEditorEvent {
 
 public partial class CloseDockedThemeEditorEvent { }
 
-public static class ThemeEditorDockState {
+public static partial class ThemeEditorDockState {
     public static bool IsOpen { get; private set; }
 
     public static void SetOpen(bool open) {

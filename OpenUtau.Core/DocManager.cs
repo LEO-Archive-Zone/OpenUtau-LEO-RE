@@ -72,13 +72,14 @@ namespace OpenUtau.Core {
             Project = project;
             return previous;
         }
-
         public Plugin[] Plugins { get; private set; }
         public PhonemizerFactory[] PhonemizerFactories { get; private set; }
         public UProject Project { get; private set; }
         public bool HasOpenUndoGroup => undoGroup != null;
         public List<UPart>? PartsClipboard { get; set; }
         public List<UNote>? NotesClipboard { get; set; }
+        /// <summary>The curves that belong to <see cref="NotesClipboard"/>.</summary>
+        public NoteCurveClip? NoteCurvesClipboard { get; set; }
         public CurveSelection? CurvesClipboard { get; set; }
         internal PhonemizerRunner PhonemizerRunner { get; private set; }
 
@@ -88,7 +89,6 @@ namespace OpenUtau.Core {
         internal void SetPhonemizerRunnerForTest(PhonemizerRunner runner) {
             PhonemizerRunner = runner;
         }
-
         public List<Type> ExternalBatchEditTypes { get; private set; } = new List<Type>();
 
         public void Initialize(Thread mainThread, TaskScheduler mainScheduler) {
@@ -99,7 +99,7 @@ namespace OpenUtau.Core {
             SearchAllLegacyPlugins();
             this.mainThread = mainThread;
             this.mainScheduler = mainScheduler;
-            ThreadGuard.SetUiThread(mainThread);
+            Util.ThreadGuard.SetUiThread(mainThread);
             PhonemizerRunner = new PhonemizerRunner(mainScheduler);
             // The phrase source builder installs itself as the current worker;
             // without one, parts build their phrases inline.
@@ -122,45 +122,31 @@ namespace OpenUtau.Core {
         public void SearchAllPlugins() {
             const string kBuiltin = "OpenUtau.Plugin.Builtin.dll";
             var stopWatch = Stopwatch.StartNew();
-            LogPhonemizerApiSurface();
             var files = new List<string>();
             try {
-                // AppContext.BaseDirectory already ends with a separator; do not GetDirectoryName
-                // (that can climb to the parent folder when the trailing slash is missing).
-                string builtinPath = Path.Combine(AppContext.BaseDirectory, kBuiltin);
-                if (File.Exists(builtinPath)) {
-                    files.Add(builtinPath);
-                }
+                files.Add(Path.Combine(Path.GetDirectoryName(AppContext.BaseDirectory), kBuiltin));
                 Directory.CreateDirectory(PathManager.Inst.PluginsPath);
                 string oldBuiltin = Path.Combine(PathManager.Inst.PluginsPath, kBuiltin);
                 if (File.Exists(oldBuiltin)) {
                     File.Delete(oldBuiltin);
                 }
-                // App-bundled plugins shipped next to the executable (Lunai language packs).
-                string bundledPlugins = Path.Combine(AppContext.BaseDirectory, "Plugins");
-                if (Directory.Exists(bundledPlugins)) {
-                    SearchPluginInternal(bundledPlugins, files);
-                }
                 SearchPluginInternal(PathManager.Inst.PluginsPath, files);
             } catch (Exception e) {
                 Log.Error(e, "Failed to search plugins.");
             }
+            var phonemizerNames = new HashSet<string>();
             foreach (var file in files) {
                 Assembly assembly;
                 try {
-                    if (IsHostOrShadowAssembly(file)) {
-                        Log.Information($"Skipping host/shadow assembly {file}");
-                        continue;
-                    }
                     if (!LibraryLoader.IsManagedAssembly(file)) {
                         Log.Information($"Skipping {file}");
                         continue;
                     }
-                    assembly = PluginLoadContext.LoadPlugin(file);
+                    assembly = Assembly.LoadFile(file);
+                    foreach (var type in NewPhonemizerTypes(assembly, phonemizerNames)) {
+                        PhonemizerFactory.Get(type);
+                    }
                     foreach (var type in assembly.GetExportedTypes()) {
-                        if (!type.IsAbstract && type.IsSubclassOf(typeof(Phonemizer))) {
-                            PhonemizerFactory.Get(type);
-                        }
                         if (Path.GetFileName(file) != kBuiltin
                             && typeof(BatchEdit).IsAssignableFrom(type)
                             && !type.IsInterface
@@ -179,71 +165,33 @@ namespace OpenUtau.Core {
                     PhonemizerFactory.Get(type);
                 }
             }
-            try {
-                Js.JsPhonemizerFactory.RegisterInstalled();
-            } catch (Exception e) {
-                Log.Error(e, "Failed to search JavaScript phonemizers.");
-            }
             PhonemizerFactory.BuildList();
             stopWatch.Stop();
             Log.Information($"Search all plugins: {stopWatch.Elapsed}");
         }
-
-        static void LogPhonemizerApiSurface() {
-            try {
-                var coreAsm = typeof(Phonemizer).Assembly;
-                var toneShift = typeof(Phonemizer.PhonemeAttributes).GetField("toneShift");
-                Log.Information(
-                    "Phonemizer API: Core={CoreLocation} toneShift={ToneShiftType}",
-                    coreAsm.Location,
-                    toneShift?.FieldType.FullName ?? "(missing)");
-            } catch (Exception e) {
-                Log.Warning(e, "Failed to log phonemizer API surface.");
-            }
-        }
-
-        static bool IsHostOrShadowAssembly(string file) {
-            // Never load a second OpenUtau.Core (or other host assemblies) from Plugins or
-            // leftover nested install folders — field layout must match the running host.
-            string name = Path.GetFileName(file);
-            return name.Equals("OpenUtau.Core.dll", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("OpenUtau.dll", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("OpenUtau-Lunai.dll", StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>
-        /// Loads the JavaScript phonemizers of the installed packages again, and gives the tracks
-        /// using one a new instance, so edits to a script take effect without a restart.
-        /// A track whose phonemizer no longer loads keeps its old instance.
-        /// </summary>
-        private void ReloadJsPhonemizers() {
-            try {
-                Js.JsPhonemizerFactory.RegisterInstalled();
-            } catch (Exception e) {
-                Log.Error(e, "Failed to search JavaScript phonemizers.");
-            }
-            PhonemizerFactory.BuildList();
-            foreach (var track in Project.tracks) {
-                if (track.Phonemizer is Js.JsPhonemizer && PhonemizerFactory.Get(track.Phonemizer.Id) is PhonemizerFactory factory) {
-                    track.Phonemizer = factory.Create();
+        /// <summary>The phonemizers of an assembly whose full class name is not in <paramref name="known"/> yet (and
+        /// adds them). The built-in DLL is searched first, so an old plugin DLL of a phonemizer that is now built in
+        /// (like the ZH phonemizers) does not show it twice.</summary>
+        public static List<Type> NewPhonemizerTypes(Assembly assembly, HashSet<string> known) {
+            var result = new List<Type>();
+            foreach (var type in assembly.GetExportedTypes()) {
+                if (type.IsAbstract || !type.IsSubclassOf(typeof(Phonemizer))) {
+                    continue;
                 }
+                if (!known.Add(type.FullName ?? type.Name)) {
+                    Log.Information($"Skipping {type.FullName} in {assembly.Location}: already built in.");
+                    continue;
+                }
+                result.Add(type);
             }
-            foreach (var part in Project.parts.OfType<UVoicePart>()) {
-                part.ResetOverridePhonemizers();
-            }
+            return result;
         }
 
         private void SearchPluginInternal(string path, List<string> result) {
             if (Directory.EnumerateFiles(path, "plugin.txt", SearchOption.TopDirectoryOnly).Any()) {
                 return;
             }
-            foreach (var file in Directory.EnumerateFiles(path, "*.dll", SearchOption.TopDirectoryOnly)) {
-                if (IsHostOrShadowAssembly(file)
-                    || Path.GetFileName(file).Equals("OpenUtau.Plugin.Builtin.dll", StringComparison.OrdinalIgnoreCase)) {
-                    continue;
-                }
-                result.Add(file);
-            }
+            result.AddRange(Directory.EnumerateFiles(path, "*.dll", SearchOption.TopDirectoryOnly));
             var directories = Directory.EnumerateDirectories(path, "*", SearchOption.TopDirectoryOnly);
             foreach (var directory in directories) {
                 SearchPluginInternal(directory, result);
@@ -282,7 +230,7 @@ namespace OpenUtau.Core {
                 }
                 string dir = untitled
                     ? PathManager.Inst.BackupsPath
-                    : Path.GetDirectoryName(Project.FilePath) ?? string.Empty;
+                    : Path.GetDirectoryName(Project.FilePath);
                 string filename = untitled
                     ? "Untitled"
                     : Path.GetFileNameWithoutExtension(Project.FilePath);
@@ -292,6 +240,36 @@ namespace OpenUtau.Core {
                 Log.Information($"Saved backup {backup}.");
             } catch (Exception e) {
                 Log.Error(e, "Save backup failed.");
+            }
+        }
+
+        public void AutoSave() {
+            if (Project == null) {
+                return;
+            }
+            if (undoQueue.LastOrDefault() == autosavedPoint) {
+                Log.Information("Autosave skipped.");
+                return;
+            }
+            try {
+                bool untitled = string.IsNullOrEmpty(Project.FilePath);
+                if (untitled) {
+                    Directory.CreateDirectory(PathManager.Inst.BackupsPath);
+                }
+                string dir = untitled
+                    ? PathManager.Inst.BackupsPath
+                    : Path.GetDirectoryName(Project.FilePath);
+                string filename = untitled
+                    ? "Untitled"
+                    : Path.GetFileNameWithoutExtension(Project.FilePath);
+
+                string backup = Path.Join(dir, filename + "-autosave.ustx");
+                Log.Information($"Autosave {backup}.");
+                Format.Ustx.AutoSave(backup, Project);
+                Log.Information($"Autosaved {backup}.");
+                autosavedPoint = undoQueue.LastOrDefault();
+            } catch (Exception e) {
+                Log.Error(e, "Autosave failed.");
             }
         }
 
@@ -305,131 +283,19 @@ namespace OpenUtau.Core {
             RenderView.Inst.InvalidateAll();
         }
 
-        private static readonly string[] RecoverySuffixes = ["-autosave", "-backup"];
-
-        private string GetAutosavePath() {
-            if (string.IsNullOrEmpty(Project.FilePath)) {
-                Directory.CreateDirectory(PathManager.Inst.BackupsPath);
-                return Path.Join(PathManager.Inst.BackupsPath, "Untitled-autosave.ustx");
-            }
-            string dir = Path.GetDirectoryName(Project.FilePath) ?? string.Empty;
-            string filename = Path.GetFileNameWithoutExtension(Project.FilePath);
-            // Editing an autosave/backup itself: write back to that file rather than nesting suffixes.
-            return RecoverySuffixes.Any(suffix => filename.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                ? Project.FilePath
-                : Path.Join(dir, filename + "-autosave.ustx");
-        }
-
-        public static bool IsAutoSaveFile(string filePath) {
-            if (string.IsNullOrEmpty(filePath)) {
-                return false;
-            }
-            string fileName = Path.GetFileName(filePath);
-            return RecoverySuffixes.Any(suffix => fileName.EndsWith(suffix + ".ustx", StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <summary>Deletes the sidecar autosave for <paramref name="filePath"/>. Returns false if that path is itself the autosave.</summary>
-        public bool DeleteAutoSave(string filePath) {
-            try {
-                string backup = GetAutosavePath();
-                if (filePath.Equals(backup, StringComparison.OrdinalIgnoreCase)) {
-                    return false;
-                }
-                if (!File.Exists(backup)) {
-                    return true;
-                }
-                Log.Information($"Deleting autosave {backup}.");
-                File.Delete(backup);
-                Log.Information($"Deleted autosave {backup}.");
-            } catch (Exception e) {
-                Log.Error(e, "Autosave could not be deleted.");
-            }
-            return true;
-        }
-
-        volatile int autosaveInFlight;
-
-        /// <returns>true if a file was written/scheduled; false on failure; null if disabled or nothing to save.</returns>
-        public bool? AutoSave() {
-            if (Project == null) {
-                return null;
-            }
-            if (!Preferences.Default.AutosaveEnabled) {
-                return null;
-            }
-            if (undoQueue.LastOrDefault() == autosavedPoint) {
-                Log.Information("Autosave skipped.");
-                return null;
-            }
-            if (Interlocked.CompareExchange(ref autosaveInFlight, 1, 0) != 0) {
-                return null;
-            }
-            try {
-                string backup = GetAutosavePath();
-                var project = Project;
-                var undoPoint = undoQueue.LastOrDefault();
-                Log.Information("Autosave {Backup}.", backup);
-                // Serialize under Project lock off the UI thread; disk write stays off UI too.
-                Task.Run(() => {
-                    try {
-                        string yaml;
-                        lock (project) {
-                            project.ustxVersion = Format.Ustx.kUstxVersion;
-                            project.BeforeSave();
-                            yaml = Yaml.DefaultSerializer.Serialize(project);
-                            project.AfterSave();
-                        }
-                        string tempPath = backup + ".tmp";
-                        File.WriteAllText(tempPath, yaml, System.Text.Encoding.UTF8);
-                        File.Move(tempPath, backup, true);
-                        if (backup != project.FilePath) {
-                            Preferences.Default.RecoveryPath = backup;
-                            Preferences.Save();
-                        }
-                        void FinishOk() {
-                            autosavedPoint = undoPoint;
-                            if (backup == Project?.FilePath) {
-                                savedPoint = autosavedPoint;
-                                Project.Saved = true;
-                            }
-                            Interlocked.Exchange(ref autosaveInFlight, 0);
-                            Log.Information("Autosaved {Backup}.", backup);
-                        }
-                        if (PostOnUIThread != null) {
-                            PostOnUIThread(FinishOk);
-                        } else {
-                            FinishOk();
-                        }
-                    } catch (Exception e) {
-                        Log.Error(e, "Autosave failed.");
-                        if (PostOnUIThread != null) {
-                            PostOnUIThread(() => Interlocked.Exchange(ref autosaveInFlight, 0));
-                        } else {
-                            Interlocked.Exchange(ref autosaveInFlight, 0);
-                        }
-                    }
-                });
-                return true;
-            } catch (Exception e) {
-                Interlocked.Exchange(ref autosaveInFlight, 0);
-                Log.Error(e, "Autosave failed.");
-                return false;
-            }
-        }
-
         public void ExecuteCmd(UCommand cmd) {
             if (CommandSink != null) {
                 CommandSink(cmd);
                 return;
             }
             if (mainThread != Thread.CurrentThread) {
-                if (!(cmd is ProgressBarNotification or PhraseRenderStateNotification)) {
+                if (!(cmd is ProgressBarNotification)) {
                     Log.Warning($"{cmd} not on main thread");
                 }
                 PostOnUIThread(() => ExecuteCmd(cmd));
                 return;
             }
-            ThreadGuard.AssertUi();
+            Util.ThreadGuard.AssertUi();
             if (cmd is UNotification) {
                 if (cmd is SaveProjectNotification saveProjectNotif) {
                     if (undoQueue.Count > 0) {
@@ -441,17 +307,6 @@ namespace OpenUtau.Core {
                         Format.Ustx.Save(saveProjectNotif.Path, Project);
                     }
                 } else if (cmd is LoadProjectNotification notification) {
-                    if (Preferences.Default.DeleteAutoSaveOnClose) {
-                        string previousPath = Project?.FilePath ?? string.Empty;
-                        if (!string.IsNullOrWhiteSpace(previousPath)) {
-                            if (!DeleteAutoSave(previousPath)) {
-                                Log.Warning("Project edited is autosaved file, preserving.");
-                            }
-                        } else {
-                            Log.Warning("Project filepath is empty, preserving autosave file.");
-                        }
-                    }
-                    PhraseWaveformCache.Clear();
                     undoQueue.Clear();
                     redoQueue.Clear();
                     undoGroup = null;
@@ -462,6 +317,9 @@ namespace OpenUtau.Core {
                     playPosTick = 0;
                     rangeStartTick = 0;
                     rangeEndTick = 0;
+                    // Before the old project's singers are freed, or a phrase that is still being
+                    // rendered would go on with a closed model.
+                    PlaybackManager.Inst.CancelRenders();
                     SingerManager.Inst.ReleaseSingersNotInUse(Project);
                     RenderView.Inst.ForgetAll();
                     Pipeline.DocumentSnapshotStore.Inst.ForgetAll();
@@ -485,12 +343,13 @@ namespace OpenUtau.Core {
                     if (realCurvesNotif.part is UVoicePart voicePart) {
                         RealCurveUpdater.Apply(Project, voicePart, realCurvesNotif.updates);
                     }
+                } else if (cmd is RealCurveCoverageNotification coverageNotif) {
+                    if (coverageNotif.part is UVoicePart coveragePart) {
+                        RealCurveUpdater.TrimToCoverage(Project, coveragePart, coverageNotif.ranges);
+                    }
                 } else if (cmd is SingersChangedNotification) {
                     SingerManager.Inst.SearchAllSingers();
                     SingerManager.Inst.ReleaseSingersNotInUse(Project);
-                } else if (cmd is PackagesChangedNotification) {
-                    ReloadJsPhonemizers();
-                    ValidateAndRefresh();
                 } else if (cmd is ValidateProjectNotification) {
                     ValidateAndRefresh();
                 } else if (cmd is SingersRefreshedNotification || cmd is OtoChangedNotification) {
@@ -515,9 +374,6 @@ namespace OpenUtau.Core {
             if (undoGroup == null) {
                 Log.Error($"No active UndoGroup {cmd}");
                 return;
-            }
-            if (cmd is ChangeNoteLyricCommand lyricCommand) {
-                HoldPhonemesForLyrics(lyricCommand);
             }
             undoGroup.Commands.Add(cmd);
             lock (Project) {
@@ -592,36 +448,6 @@ namespace OpenUtau.Core {
             };
         }
 
-        // Phoneme pins started for lyric changes in the open undo group, released when it ends.
-        readonly List<PinPhonemesCommand> lyricPins = new List<PinPhonemesCommand>();
-
-        /// <summary>
-        /// With phoneme timing kept, a lyric change holds the phonemes of the other notes of its
-        /// part where they are, in the open undo group: the phonemizer only places the phonemes of
-        /// the notes whose lyrics change. Lyric changes come from many places (the lyric box, the
-        /// lyrics dialogs, batch edits), so they are caught here rather than at each of them.
-        /// </summary>
-        void HoldPhonemesForLyrics(ChangeNoteLyricCommand command) {
-            if (!Preferences.Default.KeepPhonemeTiming) {
-                return;
-            }
-            // The phonemes of a note and the notes extending it belong to the note.
-            var changed = command.ChangedNotes().Select(note => note.Extends ?? note).ToHashSet();
-            if (changed.Count == 0) {
-                return;
-            }
-            var part = command.Part;
-            if (part.phonemePins is { Released: false, Owner: PinPhonemesCommand holding }) {
-                // An edit already holds the phonemes, as merging notes or an earlier lyric change
-                // in a batch: let the changed notes' phonemes go.
-                holding.Unpin(changed);
-                return;
-            }
-            var pin = new PinPhonemesCommand(part, part.notes.Where(note => !changed.Contains(note)));
-            ExecuteCmd(pin);
-            lyricPins.Add(pin);
-        }
-
         void InvalidateGroup(IEnumerable<UCommand> commands) {
             foreach (var cmd in commands) {
                 Pipeline.DocumentSnapshotStore.Inst.Invalidate(cmd.Impact);
@@ -663,14 +489,6 @@ namespace OpenUtau.Core {
                 return;
             }
             FlushValidation();
-            bool deferred = undoGroup.DeferValidate;
-            UPart? deferredPart = null;
-            if (deferred && undoGroup.Commands.Count > 0) {
-                deferredPart = undoGroup.Commands
-                    .OfType<ExpCommand>()
-                    .Select(c => (UPart)c.Part)
-                    .FirstOrDefault();
-            }
             if (undoGroup.Commands.Count > 0) {
                 // The group is committed: bump the document revision. Regular
                 // groups already invalidated per command before their
@@ -694,30 +512,44 @@ namespace OpenUtau.Core {
             undoGroup.Merge();
             ScheduleRealCurveRefresh(undoGroup.Commands);
             undoGroup = null;
-            foreach (var pin in lyricPins) {
-                pin.Release();
-            }
-            lyricPins.Clear();
-            if (deferred) {
-                // Per-command Exp→NotesRefresh was suppressed while DeferValidate
-                // was set; fire one refresh for the piano roll now.
-                Publish(new NotesNeedRefreshNotification(deferredPart));
-            }
             ExecuteCmd(new PreRenderNotification());
         }
 
         /// <summary>
-        /// True while an undo group with <c>deferValidate: true</c> is open
-        /// (batch curve edits). UI may coalesce ExpCommand refreshes.
+        /// Apply commands without recording undo. Still notifies subscribers.
         /// </summary>
-        public bool IsDeferringValidate => undoGroup?.DeferValidate == true;
+        public void ApplyTransient(IEnumerable<UCommand> commands, ValidateOptions? validateOptions = null, bool preRender = true) {
+            if (mainThread != Thread.CurrentThread) {
+                PostOnUIThread(() => ApplyTransient(commands, validateOptions, preRender));
+                return;
+            }
+            var commandList = commands.ToList();
+            BumpRevision();
+            InvalidateGroup(commandList);
+            RealTimePitchGenerationService.SuppressCallbacks = true;
+            try {
+                foreach (var cmd in commandList) {
+                    lock (Project) {
+                        cmd.Execute();
+                    }
+                    Publish(cmd);
+                }
+                if (validateOptions != null) {
+                    Project.Validate(validateOptions.Value);
+                    if (preRender) {
+                        ExecuteCmd(new PreRenderNotification());
+                    }
+                }
+            } finally {
+                RealTimePitchGenerationService.SuppressCallbacks = false;
+            }
+        }
 
         public void RollBackUndoGroup() {
             if (undoGroup == null) {
                 Log.Error("No active undoGroup to rollback.");
                 return;
             }
-            pendingValidate = null;
             BumpRevision();
             InvalidateGroup(undoGroup.Commands);
             for (int i = undoGroup.Commands.Count - 1; i >= 0; i--) {
@@ -728,7 +560,9 @@ namespace OpenUtau.Core {
                 }
                 Publish(cmd, true);
             }
+            ScheduleRealCurveRefresh(undoGroup.Commands);
             undoGroup.Commands.Clear();
+            ExecuteCmd(new PreRenderNotification());
         }
 
         public void Undo() {
@@ -816,46 +650,13 @@ namespace OpenUtau.Core {
         }
 
         private void Publish(UCommand cmd, bool isUndo = false) {
-            // Snapshot under lock, notify outside — avoids holding lockObj during UI work
-            // and reduces re-entrancy stalls when a subscriber calls Add/RemoveSubscriber.
-            ICmdSubscriber[] snapshot;
             lock (lockObj) {
-                snapshot = subscribers.ToArray();
-            }
-            foreach (var sub in snapshot) {
-                sub.OnNext(cmd, isUndo);
+                foreach (var sub in subscribers) {
+                    sub.OnNext(cmd, isUndo);
+                }
             }
         }
 
-        /// <summary>
-        /// Apply commands without recording undo. Still notifies subscribers.
-        /// </summary>
-        public void ApplyTransient(IEnumerable<UCommand> commands, ValidateOptions? validateOptions = null, bool preRender = true) {
-            if (mainThread != Thread.CurrentThread) {
-                PostOnUIThread(() => ApplyTransient(commands, validateOptions, preRender));
-                return;
-            }
-            var commandList = commands.ToList();
-            BumpRevision();
-            InvalidateGroup(commandList);
-            RealTimePitchGenerationService.SuppressCallbacks = true;
-            try {
-                foreach (var cmd in commandList) {
-                    lock (Project) {
-                        cmd.Execute();
-                    }
-                    Publish(cmd);
-                }
-                if (validateOptions != null) {
-                    Project.Validate(validateOptions.Value);
-                    if (preRender) {
-                        ExecuteCmd(new PreRenderNotification());
-                    }
-                }
-            } finally {
-                RealTimePitchGenerationService.SuppressCallbacks = false;
-            }
-        }
 
         #endregion
     }

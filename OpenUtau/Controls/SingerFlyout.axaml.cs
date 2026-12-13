@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     public partial class SingerFlyout : UserControl {
@@ -22,6 +23,7 @@ namespace OpenUtau.App.Controls {
         const int MinVisibleRows = 4;
         const double BaseChromeHeight = 50 + SearchHeight;
         const double ChromeWidth = 20;
+        const double WheelStep = 60;
 
         private int maxRows = int.MaxValue;
         private int maxColumns = 1;
@@ -37,8 +39,7 @@ namespace OpenUtau.App.Controls {
             WorkspaceScrollbarHelper.ApplyScrollViewer(
                 TileScroller, WorkspaceScrollbarHelper.UseClassicScrollbars);
             Loaded += OnLoaded;
-            // Wheel smoothing: SmoothScrollViewer (tunnel) — vertical list and expanded
-            // horizontal pan (!canY → remap wheel to X) both go through it.
+            TileScroller.AddHandler(PointerWheelChangedEvent, TileScrollerWheel, RoutingStrategies.Tunnel);
         }
 
         void OnLoaded(object? sender, RoutedEventArgs e) {
@@ -178,6 +179,22 @@ namespace OpenUtau.App.Controls {
                 DispatcherPriority.Loaded);
         }
 
+        void TileScrollerWheel(object? sender, PointerWheelEventArgs e) {
+            if (!IsExpanded()) {
+                return;
+            }
+            // Vertical wheel → horizontal pan while expanded (vertical bar is disabled).
+            double delta = Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y) ? e.Delta.X : e.Delta.Y;
+            double max = Math.Max(0, TileScroller.Extent.Width - TileScroller.Viewport.Width);
+            if (max <= 0) {
+                return;
+            }
+            TileScroller.Offset = new Vector(
+                Math.Clamp(TileScroller.Offset.X - delta * WheelStep, 0, max),
+                0);
+            e.Handled = true;
+        }
+
         void ToggleExpandClicked(object? sender, RoutedEventArgs e) {
             if (DataContext is SingerFlyoutViewModel viewModel) {
                 viewModel.ToggleExpandedGrid();
@@ -220,6 +237,14 @@ namespace OpenUtau.App.Controls {
                 var cmdKey = OS.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
                 bool applyToAll = (e.KeyModifiers & cmdKey) == cmdKey;
                 viewModel.Select(tileViewModel, applyToAll);
+            }
+        }
+
+        void ApplyToAllClicked(object? sender, RoutedEventArgs e) {
+            e.Handled = true;
+            if (sender is Control { DataContext: SingerTileViewModel tile } &&
+                DataContext is SingerFlyoutViewModel viewModel) {
+                viewModel.Select(tile, applyToAll: true);
             }
         }
 

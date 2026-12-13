@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "カメラパスのプレビューを表示",
   "prefs.playback.pitchfollow.threshold": "半音のしきい値",
   "prefs.playback.pitchfollow.verticalposition": "ノートの縦位置",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger ピッチローカルリテイキング",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "ピアノロールに acoustic F0 パッチのプレビューを表示",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "DiffSinger 無声音子音の F0 補間（実験的）",
   "prefs.shortcut.search.watermark": "名前またはキーで検索...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Singer Hub を開く",
   "workspace.panel.close": "パネルを閉じる",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "レンダー",
   "workspace.panel.view": "表示",
-  "workspace.tracks": "トラック",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "トラック"
 }

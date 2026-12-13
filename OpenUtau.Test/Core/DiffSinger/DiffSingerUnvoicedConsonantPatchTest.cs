@@ -27,6 +27,21 @@ namespace OpenUtau.Core {
             Assert.Equal(200f, f0[5]);
         }
 
+        // 2.1.580: the orange "Diffsinger Acoustic Pitch Line" also shows for DiffSinger voicebanks without a
+        // dsunvoiced.yaml (non-Lunai): with no unvoiced phoneme list the pitch must stay exactly as it is.
+        [Fact]
+        public void LeavesPitchUnchangedWithoutAnUnvoicedPhonemeList() {
+            Preferences.Default.DiffSingerUnvoicedConsonantAcousticF0Interpolate = true;
+            var phonemes = new[] { "ru/s" };
+            var durations = new List<int> { 2, 8, 2 };
+            var f0 = new float[] { 200, 200, 50, 50, 50, 50, 50, 50, 50, 50, 200, 200 };
+            var before = (float[])f0.Clone();
+
+            DiffSingerUnvoicedConsonantPatch.ApplyAcousticF0(phonemes, durations, 50f, f0, new HashSet<string>());
+
+            Assert.Equal(before, f0);
+        }
+
         [Fact]
         public void SkipsNonTargetPhonemes() {
             Preferences.Default.DiffSingerUnvoicedConsonantAcousticF0Interpolate = true;

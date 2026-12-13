@@ -5,15 +5,14 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Serialization;
 using OpenUtau.Core.Render;
 using Serilog;
 
 namespace OpenUtau.Core.Util {
 
     public static class Preferences {
-        public static SerializablePreferences Default;
+        public static SerializablePreferences Default { get; private set; }
 
         static Preferences() {
             Load();
@@ -23,9 +22,19 @@ namespace OpenUtau.Core.Util {
             public string KeyName { get; set; } 
             public string ModifiersName { get; set; }
         }
-        public static string ResolveDefaultTrackColor() {
-            var name = Default?.DefaultTrackColor;
-            return string.IsNullOrWhiteSpace(name) ? "Blue" : name;
+        /// <summary>LEO's twilight track colors, in the order new tracks take them.</summary>
+        public static readonly string[] TwilightTrackColors = {
+            "Midnight Blue", "Twilight Violet", "Orchid", "Rose", "Coral", "Amber", "Regulus Gold",
+        };
+
+        /// <summary>The color for a new track. trackIndex is how many tracks the project already has.</summary>
+        public static string ResolveDefaultTrackColor(int trackIndex = 0) {
+            if (Default == null || Default.CycleTwilightTrackColors) {
+                int i = ((trackIndex % TwilightTrackColors.Length) + TwilightTrackColors.Length) % TwilightTrackColors.Length;
+                return TwilightTrackColors[i];
+            }
+            var name = Default.DefaultTrackColor;
+            return string.IsNullOrWhiteSpace(name) ? TwilightTrackColors[0] : name;
         }
 
         static void EnsureOverlayScrollbars() {
@@ -34,43 +43,23 @@ namespace OpenUtau.Core.Util {
             }
         }
 
+        /// <summary>OpenUtau-LEO: maps the neon theme ids used up to 0.1.83 to their new ids.</summary>
+        public static string MigrateLeoThemeName(string name) => name switch {
+            "MiamiNeon" => "MiamiNeonClub",
+            "NeonSunset" => "NeonSunsetNevada",
+            "ViceCity" => "FloridaGreenCity",
+            _ => name,
+        };
+
         public static void Save() {
             EnsureOverlayScrollbars();
-            ClampVoiceColorCurveMax();
-            string path = PathManager.Inst.PrefsFilePath;
-            string tmp = path + ".tmp";
-            string json = JsonConvert.SerializeObject(Default, Formatting.Indented);
             try {
-                File.WriteAllText(tmp, json, Encoding.UTF8);
-                using (var src = new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var dst = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read)) {
-                    src.CopyTo(dst);
-                }
-                try { File.Delete(tmp); } catch { }
+                File.WriteAllText(PathManager.Inst.PrefsFilePath,
+                    Json.Serialize(Default, Json.WriteIndentedOptions),
+                    Encoding.UTF8);
             } catch (Exception e) {
                 Log.Error(e, "Failed to save prefs.");
             }
-        }
-
-        public const int VoiceColorCurveMaxMin = 0;
-        public const int VoiceColorCurveMaxMax = 1000;
-
-        public static int GetVoiceColorCurveMax() {
-            ClampVoiceColorCurveMax();
-            return Default.VoiceColorCurveMax;
-        }
-
-        public static void SetVoiceColorCurveMax(int value) {
-            Default.VoiceColorCurveMax = Math.Clamp(value, VoiceColorCurveMaxMin, VoiceColorCurveMaxMax);
-            Save();
-        }
-
-        static void ClampVoiceColorCurveMax() {
-            if (Default == null) {
-                return;
-            }
-            Default.VoiceColorCurveMax = Math.Clamp(
-                Default.VoiceColorCurveMax, VoiceColorCurveMaxMin, VoiceColorCurveMaxMax);
         }
 
         public static void Reset() {
@@ -80,7 +69,7 @@ namespace OpenUtau.Core.Util {
                 string exePath = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
                 string shippedPrefsPath = Path.Combine(exePath, "prefs-default.json");
                 if (File.Exists(shippedPrefsPath)) {
-                    var shippedPrefs = JsonConvert.DeserializeObject<SerializablePreferences>(
+                    var shippedPrefs = Json.Deserialize<SerializablePreferences>(
                         File.ReadAllText(shippedPrefsPath, Encoding.UTF8));
                     if (shippedPrefs != null) {
                         Default = shippedPrefs;
@@ -89,6 +78,8 @@ namespace OpenUtau.Core.Util {
             } catch(Exception e){
                 Log.Error(e, "failed to load prefs-default.json");
             }
+            // Fresh preferences already start on Twilight Dark: no switch needed later.
+            Default.LeoTwilightThemeApplied = true;
             EnsureOverlayScrollbars();
             Save();
         }
@@ -151,21 +142,18 @@ namespace OpenUtau.Core.Util {
                 return;
             }
             try {
-                var jo = JObject.Parse(json);
+                var jo = Newtonsoft.Json.Linq.JObject.Parse(json);
                 if (jo.ContainsKey("UseClassicScrollbars")
                     && !jo.ContainsKey(nameof(SerializablePreferences.UseOverlayScrollbars))) {
-                    Default.UseOverlayScrollbars = !jo["UseClassicScrollbars"]!.Value<bool>();
+                    Default.UseOverlayScrollbars = !(bool)jo["UseClassicScrollbars"]!;
                 }
                 if (jo.ContainsKey("UseSolidPlaybackLine")
                     && !jo.ContainsKey(nameof(SerializablePreferences.UseModernPlayhead))) {
-                    Default.UseModernPlayhead = jo["UseSolidPlaybackLine"]!.Value<bool>();
+                    Default.UseModernPlayhead = (bool)jo["UseSolidPlaybackLine"]!;
                 }
                 if (jo.ContainsKey("UseClassicPlaybackLine")
                     && !jo.ContainsKey(nameof(SerializablePreferences.UseModernPlayhead))) {
-                    Default.UseModernPlayhead = !jo["UseClassicPlaybackLine"]!.Value<bool>();
-                }
-                if (!jo.ContainsKey(nameof(SerializablePreferences.DiffSingerShowPhonemeVarianceRemapPreview))) {
-                    Default.DiffSingerShowPhonemeVarianceRemapPreview = false;
+                    Default.UseModernPlayhead = !(bool)jo["UseClassicPlaybackLine"]!;
                 }
             } catch {
                 // ignore migration errors
@@ -174,12 +162,16 @@ namespace OpenUtau.Core.Util {
 
         private static void Load() {
             try {
-                PathManager.Inst.TryMigratePortableFromTfmOutputFolders();
-                PathManager.Inst.TryMigrateVelopackPortableFromDocuments();
                 PathManager.Inst.TryMigrateFromLegacyOpenUtau();
                 if (File.Exists(PathManager.Inst.PrefsFilePath)) {
                     var json = File.ReadAllText(PathManager.Inst.PrefsFilePath, Encoding.UTF8);
-                    Default = JsonConvert.DeserializeObject<SerializablePreferences>(json);
+                    // Saved with System.Text.Json (as upstream). A prefs.json written by
+                    // Lunai 0.2.1 (Newtonsoft) that System.Text.Json rejects still loads.
+                    try {
+                        Default = Json.Deserialize<SerializablePreferences>(json);
+                    } catch (System.Text.Json.JsonException) {
+                        Default = Newtonsoft.Json.JsonConvert.DeserializeObject<SerializablePreferences>(json);
+                    }
                     if(Default == null) {
                         Reset();
                         return;
@@ -189,6 +181,8 @@ namespace OpenUtau.Core.Util {
                     if (!ValidString(new Action(() => CultureInfo.GetCultureInfo(Default.SortingOrder)))) Default.SortingOrder = string.Empty;
                     Default.NoteCornerRadius = Math.Clamp(Default.NoteCornerRadius, 0, 12);
                     Default.NoteOpacity = Math.Clamp(Default.NoteOpacity, 0.05, 1);
+                    Default.NoteStyle = Math.Clamp(Default.NoteStyle, 0, 2);
+                    Default.NoteShape = Math.Clamp(Default.NoteShape, 0, 4);
                     Default.NoteBorderThickness = Math.Clamp(Default.NoteBorderThickness, 0.5, 4);
                     Default.ThemeTemperature = Math.Clamp(Default.ThemeTemperature, -100, 100);
                     Default.ThemeTintAmount = Math.Clamp(Default.ThemeTintAmount, 0, 100);
@@ -207,23 +201,32 @@ namespace OpenUtau.Core.Util {
                             Default.ThemeTemperature = -50;
                         }
                     }
+                    // OpenUtau-LEO: once, move Lunai's Dark/Light theme to LEO's Twilight Dark/Light.
+                    // Users who pick Lunai Dark/Light again afterwards keep it.
+                    if (!Default.LeoTwilightThemeApplied) {
+                        if (string.Equals(Default.ThemeName, "Dark", StringComparison.OrdinalIgnoreCase)) {
+                            Default.ThemeName = "TwilightDark";
+                        } else if (string.Equals(Default.ThemeName, "Light", StringComparison.OrdinalIgnoreCase)) {
+                            Default.ThemeName = "TwilightLight";
+                        }
+                        Default.LeoTwilightThemeApplied = true;
+                    }
+                    // OpenUtau-LEO 0.2.83: the neon themes got new names; keep the user's pick.
+                    Default.ThemeName = MigrateLeoThemeName(Default.ThemeName);
                     Default.PlaybackPitchFollowSemitoneThreshold = Math.Clamp(Default.PlaybackPitchFollowSemitoneThreshold, 0, 24);
                     Default.PlaybackPitchFollowVerticalPosition = Math.Clamp(Default.PlaybackPitchFollowVerticalPosition, 0.15, 0.85);
                     Default.PlaybackPitchFollowFrameSmoothing = Math.Clamp(Default.PlaybackPitchFollowFrameSmoothing, 0.05, 1);
                     Default.AppearancePanelWidth = Math.Clamp(Default.AppearancePanelWidth, 300, 450);
-                    // Snap to 5% steps in [0.75, 2.0] (same as PreferencesViewModel.SnapUiScale).
-                    Default.UiScale = Math.Clamp(Default.UiScale, 0.75, 2.0);
-                    Default.UiScale = Math.Round(Default.UiScale / 0.05) * 0.05;
-                    ClampVoiceColorCurveMax();
                     Default.ThemeEditorPanelWidth = Math.Clamp(Default.ThemeEditorPanelWidth, 300, 450);
                     Default.NotePropertiesPanelWidth = Math.Clamp(Default.NotePropertiesPanelWidth, 350, 450);
+                    if (Default.Beta) {
+                        Default.Channel = "beta";
+                        Default.Beta = false;
+                    }
+                    if (!new[] { "stable", "beta", "alpha" }.Contains(Default.Channel)) Default.Channel = "stable";
                     if (Default.DefaultRenderer == "Classic") Default.DefaultRenderer = Renderers.CLASSIC;
                     if (!Renderers.getRendererOptions().Contains(Default.DefaultRenderer)) Default.DefaultRenderer = string.Empty;
                     if (!Onnx.getRunnerOptions().Contains(Default.OnnxRunner)) Default.OnnxRunner = string.Empty;
-                    // Stale GPU index (e.g. copied prefs / removed second GPU) must not crash DirectML render.
-                    if (Default.OnnxGpu < 0) {
-                        Default.OnnxGpu = 0;
-                    }
                     if (OS.IsWindows()) Default.WinePath = string.Empty;
                     if (Default.Theme != null) {
                         Default.ThemeName = Default.Theme switch {
@@ -244,6 +247,7 @@ namespace OpenUtau.Core.Util {
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .ToList()
                         ?? new List<string>();
+                    Default.SingerCatalogHidden ??= new List<string>();
                     Default.FavoriteSingers = Default.FavoriteSingers?
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .ToList()
@@ -256,59 +260,7 @@ namespace OpenUtau.Core.Util {
                 Log.Error(e, "Failed to load prefs.");
                 Default = new SerializablePreferences();
             }
-            EnsureMissingDefaultShortcuts();
             EnsureOverlayScrollbars();
-        }
-
-        /// <summary>
-        /// Inserts newly shipped default shortcut actions into an existing prefs file
-        /// without overwriting user-customized bindings for actions already present.
-        /// </summary>
-        static void EnsureMissingDefaultShortcuts() {
-            if (Default?.Shortcuts == null) {
-                return;
-            }
-            var shipped = new SerializablePreferences().Shortcuts;
-            if (shipped == null || shipped.Count == 0) {
-                return;
-            }
-            var have = new HashSet<string>(Default.Shortcuts.Select(s => s.ActionId));
-            bool added = false;
-            // Pitch-from-source: Ctrl+Alt+Shift+R. Keep refreshrealcurves on Ctrl+Shift+R.
-            // Migrate earlier temporary bindings (Ctrl+Shift+R or Ctrl+Shift+G).
-            const string pitchFromSource = "pianoroll.menu.notes.loadpitchfromsource";
-            const string refreshCurves = "pianoroll.menu.notes.refreshrealcurves";
-            var pitchBinding = Default.Shortcuts.FirstOrDefault(s => s.ActionId == pitchFromSource);
-            if (pitchBinding != null
-                && ((pitchBinding.KeyName == "R" && pitchBinding.ModifiersName == "Control, Shift")
-                    || (pitchBinding.KeyName == "G" && pitchBinding.ModifiersName == "Control, Shift"))) {
-                pitchBinding.KeyName = "R";
-                pitchBinding.ModifiersName = "Control, Alt, Shift";
-                added = true;
-            }
-            var refreshBinding = Default.Shortcuts.FirstOrDefault(s => s.ActionId == refreshCurves);
-            if (refreshBinding != null
-                && refreshBinding.KeyName == "R"
-                && refreshBinding.ModifiersName == "Control, Alt, Shift") {
-                // Only reclaim if pitch-from-source already owns / will own that chord.
-                refreshBinding.ModifiersName = "Control, Shift";
-                added = true;
-            }
-            foreach (var binding in shipped) {
-                if (have.Contains(binding.ActionId)) {
-                    continue;
-                }
-                Default.Shortcuts.Add(new ShortcutBinding {
-                    ActionId = binding.ActionId,
-                    KeyName = binding.KeyName,
-                    ModifiersName = binding.ModifiersName,
-                });
-                have.Add(binding.ActionId);
-                added = true;
-            }
-            if (added) {
-                Save();
-            }
         }
 
         private static bool ValidString(Action action) {
@@ -335,15 +287,9 @@ namespace OpenUtau.Core.Util {
             public int MetronomeVolume = 60;
             public int MetronomeHighFrequency = 2200;
             public int MetronomeLowFrequency = 1320;
-            public bool AutosaveEnabled = true;
-            /// <summary>When true, autosave overwrites the project file; otherwise writes a *-autosave.ustx sidecar.</summary>
-            public bool AutosaveInPlace = false;
-            public int AutosaveIntervalSec = 30;
-            public bool DeleteAutoSaveOnClose = false;
-            public string ThemeName = "Dark";
-            public string UiFontPath = string.Empty;
-            public string UiFontFamily = string.Empty;
-            public bool UseUiFontForNotes = false;
+            public string ThemeName = "TwilightDark";
+            /// <summary>OpenUtau-LEO: set once the Lunai Dark/Light theme was moved to Twilight Dark/Light.</summary>
+            public bool LeoTwilightThemeApplied = false;
             /// <summary>Color temperature cast: -100 cold … 0 neutral … +100 warm.</summary>
             public int ThemeTemperature = 0;
             /// <summary>Blend toward <see cref="ThemeTintColor"/>: 0 off … 100 strong.</summary>
@@ -356,10 +302,34 @@ namespace OpenUtau.Core.Util {
             public string ThemeHubCatalogUrl = "";
             public bool PenPlusDefault = false;
             public int DegreeStyle;
+            /// <summary>Piano roll keys: 0 = legacy, 1 = modern.</summary>
+            public int PianoKeyStyle = 0;
+            /// <summary>Note names on the modern piano keys. The C keys always keep theirs.</summary>
+            public bool ShowPianoKeyNames = true;
+            /// <summary>Sound of the piano keys and of drawn notes, see <see cref="SignalChain.PianoSound"/>.</summary>
+            public int PianoSound = 0;
+            /// <summary>The sound chosen before Voicebank Sound; plays when the voice can not.</summary>
+            public int PianoSoundFallback = 0;
+            /// <summary>Phoneme labels on the piano roll notes: 0 = off, 1 = above, 2 = below.</summary>
+            public int NotePhonemes = 0;
+            /// <summary>Piano roll during playback: 0 = legacy, 1 = modern.</summary>
+            public int PlaybackAnimation = 0;
+            /// <summary>Modern playback animation: dim the notes that were already sung.</summary>
+            public bool DimSungNotes = true;
+            /// <summary>Transport bar in the main window's top bar: 0 = left, 1 = center, 2 = right.</summary>
+            public int TransportPosition = 1;
+            /// <summary>Transport buttons: 0 = legacy, 1 = modern.</summary>
+            public int TransportStyle = 1;
+            /// <summary>Curves that go along with moved, copied and deleted notes: 0 = none, 1 = pitch, 2 = all.</summary>
+            public int CurveFollow = 1;
+            /// <summary>How much closer the PITD panel shows the values (1 = the whole range).</summary>
+            public double PitdZoom = 1;
             public bool ShowKeyScaleOnPianoRoll = false;
             public bool UseTrackColor = true;
             public bool TintPianoRollBackgroundWithTrackColor = false;
-            public string DefaultTrackColor = "Blue";
+            public string DefaultTrackColor = "Midnight Blue";
+            /// <summary>New tracks take the twilight colors in turn instead of one default color.</summary>
+            public bool CycleTwilightTrackColors = true;
             public bool ClearCacheOnQuit = false;
             public bool PreRender = false;
             public bool UseModernPlayhead = true;
@@ -368,6 +338,7 @@ namespace OpenUtau.Core.Util {
             public int WorldlineR = 0;
             public string OnnxRunner = string.Empty;
             public int OnnxGpu = 0;
+            public float MergePhrasesSec = 0;
             /// <summary>
             /// GAME MIDI extractor backend preference: "onnx" (default) or "ggml".
             /// Affects which inference engine Game uses; see GameBackendFactory.
@@ -379,55 +350,21 @@ namespace OpenUtau.Core.Util {
             public int DiffSingerStepsPitch = 10;
             public bool DiffSingerTensorCache = true;
             public bool DiffSingerVarianceLocalPitchPatch = true;
-            public bool DiffSingerAcousticLocalRetake = true;
             public bool DiffSingerUnvoicedConsonantAcousticF0Interpolate = true;
             public bool DiffSingerShowAcousticF0PatchPreview = false;
-            /// <summary>
-            /// When true, DiffSinger acoustic F0 uses note+vibrato only (no pitch points / PITD).
-            /// Vocoder still receives full pitch + VPIT. Emulates NNSVS/Voisona-style resampling.
-            /// </summary>
-            public bool DiffSingerAcousticFlatPitch = false;
-            /// <summary>
-            /// When true, DiffSinger shows the acoustic f0 zero (af0z) curve and applies it at render.
-            /// Off by default — enable in DiffSinger Render Settings → Pitch &amp; F0.
-            /// </summary>
-            public bool DiffSingerAcousticF0ZeroEnabled = false;
-            public bool DiffSingerPhonemeVarianceRemap = true;
             public bool DiffSingerLangCodeHide = false;
             public bool DiffSingerPhonemePanelMode = true;
             public bool DiffSingerPhonemePanelAuto = true;
+            public bool DiffSingerLocalRetaking = true;
             public bool DiffSingerShowRenderPhraseBoundaries = false;
             /// <summary>
-            /// Self-contained DiffSinger merge: gap 0.5s, no length cap, sub-phrases
-            /// ≤3s with context phones and mid-SP/AP crossfade. Does not rewrite the
-            /// manual merge prefs; those controls are disabled while this is on.
+            /// Auto-merge nearby DiffSinger phrases (piano roll toggle). Off by
+            /// default: it changes how the model segments a passage and is still
+            /// being tuned.
             /// </summary>
-            public bool DiffSingerSmartMerge = false;
-            /// <summary>Draw outer logical-merge and sub-phrase boundaries for Smart merge.</summary>
-            public bool DiffSingerSmartMergeBoundaries = false;
-            /// <summary>
-            /// When true, DiffSinger merges adjacent render phrases whose head/tail
-            /// padding would overlap (upstream default). Lunai defaults to false so
-            /// nearby notes keep separate phrase boundaries unless the user opts in.
-            /// </summary>
-            public bool DiffSingerMergeOverlappingPhrases = false;
-            /// <summary>
-            /// Extra gap (seconds) beyond DiffSinger head+tail SP overlap that still
-            /// allows phrase merge. 0 = merge only when SP would touch/overlap.
-            /// </summary>
-            public float DiffSingerMergeGapExtraSec = 0.5f;
-            /// <summary>
-            /// Cap on merged phrase length in seconds when phrase merging is active.
-            /// 0 means no limit. Used with DiffSingerMergeOverlappingPhrases / ShouldMergePhrases.
-            /// </summary>
-            public float MergePhrasesSec = 5;
-            public bool DiffSingerShowPhonemeVarianceRemapPreview = false;
-            /// <summary>
-            /// Singer id of a DiffSinger bank with a pitch model used by Ctrl+Alt+Shift+R
-            /// (<c>loadpitchfromsource</c>), independent of the track singer.
-            /// </summary>
-            public string DiffSingerPitchSourceSingerId = string.Empty;
-            public bool SkipRenderingMutedTracks = true;
+            public bool DiffSingerMergeNearbyPhrases = false;
+            public bool Metronome = false;
+            public bool SkipRenderingMutedTracks = false;
             public string Language = string.Empty;
             public string? SortingOrder = null;
             public List<string> RecentFiles = new List<string>();
@@ -439,6 +376,10 @@ namespace OpenUtau.Core.Util {
             public bool ResamplerLogging = false;
             public List<string> RecentSingers = new List<string>();
             public List<string> FavoriteSingers = new List<string>();
+            /// <summary>Welcome page singer catalog: 0 list, 1 cards, 2 featured.</summary>
+            public int SingerCatalogDesign = 1;
+            /// <summary>Ids of the singers hidden from the welcome page's catalog.</summary>
+            public List<string> SingerCatalogHidden = new List<string>();
             public Dictionary<string, string> SingerPhonemizers = new Dictionary<string, string>();
             public List<string> RecentPhonemizers = new List<string>();
             public uint AudioBackEnd = 0; // 0 = Automatic, 1 = MiniAudio, 2 = SDL
@@ -462,10 +403,6 @@ namespace OpenUtau.Core.Util {
             public bool ShowPortrait = true;
             public bool ShowIcon = true;
             public bool ShowGhostNotes = true;
-            public bool NoteHoverGlow = true;
-            public bool ReduceAnimations = false;
-            public bool ShowPlaybackNoteHighlight = true;
-            public bool ShowPlaybackNoteBounce = false;
             /// <summary>When true, piano-roll notes (including rests/triggers) are drawn with a border stroke.</summary>
             public bool ShowNoteBorder = true;
             /// <summary>Stroke thickness in pixels for piano-roll note borders.</summary>
@@ -478,11 +415,18 @@ namespace OpenUtau.Core.Util {
             public bool UseOverlayScrollbars = true;
             /// <summary>Corner radius in pixels for piano-roll notes and phonemizer badges (0 = square).</summary>
             public double NoteCornerRadius = 6;
+            /// <summary>LEO note style: 0 = Solid (default), 1 = Liquid, 2 = Gas (see-through by NoteOpacity).</summary>
+            public int NoteStyle = 0;
+            /// <summary>LEO note shape: 0 = Rounded (default, NoteCornerRadius), 1 = Box, 2 = Capsule, 3 = Bevel, 4 = Leaf.</summary>
+            public int NoteShape = 0;
             /// <summary>Piano-roll note fill opacity. Default 35%.</summary>
             public double NoteOpacity = 0.35;
+            public bool NoteHoverGlow = true;
+            public bool ReduceAnimations = false;
+            public bool ShowPlaybackNoteHighlight = true;
+            public bool ShowPlaybackNoteBounce = false;
             public EditTool EditTool = new EditTool();
             public bool PlayTone = false;
-            public bool PlaySineWhenNoSinger = true;
             /// <summary>Legacy; migrated to <see cref="RealTimePitchMode"/> on load.</summary>
             public bool RealTimePitchGeneration = false;
             public int RealTimePitchMode = (int)LivePitchMode.Off;
@@ -492,11 +436,9 @@ namespace OpenUtau.Core.Util {
             public bool ShowWaveform = true;
             public bool ShowPhoneme = true;
             public bool ShowExpressions = true;
-            public bool ShowRealCurves = true;
+            public bool ShowRealCurves = false;
             public bool ShowPhonemizerTags = true;
             public bool ShowNoteParams = true;
-            /// <summary>Editing notes in the piano roll keeps the phonemes of the part where they are.</summary>
-            public bool KeepPhonemeTiming = false;
             public bool ShowAppearancePanel = false;
             public bool ShowDiffSingerPanel = false;
             public bool ShowExpressionDefaultsPanel = false;
@@ -507,20 +449,20 @@ namespace OpenUtau.Core.Util {
             public Dictionary<string, string> DefaultWavtools = new Dictionary<string, string>();
             public string LyricHelper = string.Empty;
             public bool LyricsHelperBrackets = false;
-            public bool RenderStatusInTrackBar = true;
             public int OtoEditor = 0;
             public string VLabelerPath = string.Empty;
             public string SetParamPath = string.Empty;
-            public bool Beta = false;
-            /// <summary>Ceiling for DiffSinger voice-color curves (0–1000). Default 100.</summary>
-            public int VoiceColorCurveMax = 100;
+            public bool Beta = false; // deprecated, migrated to Channel
+            /// <summary>
+            /// Release channel for the auto updater: "stable", "beta" or "alpha".
+            /// </summary>
+            public string Channel = "stable";
             public bool RememberMid = false;
             public bool RememberUst = true;
             public bool RememberVsqx = true;
             public string WinePath = string.Empty;
-            /// <summary>Linux: prefer Wayland when available (falls back to X11).</summary>
-            public bool UseWayland = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") != null
-                || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland";
+            public bool UseWayland  = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") != null
+                                         || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland"; //Check for Wayland
             public bool DefaultSnapCurve = true;
             public string PhoneticAssistant = string.Empty;
             public string RecentOpenSingerDirectory = string.Empty;
@@ -528,7 +470,7 @@ namespace OpenUtau.Core.Util {
             public bool LockUnselectedNotesPitch = true;
             public bool LockUnselectedNotesVibrato = true;
             public bool LockUnselectedNotesExpressions = true;
-            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            [JsonObjectCreationHandling(JsonObjectCreationHandling.Replace)]
             public List<ShortcutBinding> Shortcuts { get; set; } = new List<ShortcutBinding> {
                 // Playback & Selection
                 new ShortcutBinding { ActionId = "PlayOrPause", KeyName = "Space", ModifiersName = "None" },
@@ -634,7 +576,6 @@ namespace OpenUtau.Core.Util {
 
                 // Track & Project Operations
                 new ShortcutBinding { ActionId = "SaveProject", KeyName = "S", ModifiersName = "Control" },
-                new ShortcutBinding { ActionId = "SplitNoteUnderPointer", KeyName = "S", ModifiersName = "None" },
                 new ShortcutBinding { ActionId = "SoloTrack", KeyName = "S", ModifiersName = "Shift" },
                 new ShortcutBinding { ActionId = "MuteTrack", KeyName = "M", ModifiersName = "Shift" },
                 new ShortcutBinding { ActionId = "FocusSelection", KeyName = "F", ModifiersName = "None" },
@@ -646,8 +587,6 @@ namespace OpenUtau.Core.Util {
                 
                 new ShortcutBinding { ActionId = "pianoroll.menu.notes.loadrenderedpitch", KeyName = "R", ModifiersName = "Control" },
                 new ShortcutBinding { ActionId = "pianoroll.menu.notes.refreshrealcurves", KeyName = "R", ModifiersName = "Control, Shift" },
-                new ShortcutBinding { ActionId = "pianoroll.menu.notes.loadpitchfromsource", KeyName = "R", ModifiersName = "Control, Alt, Shift" },
-                new ShortcutBinding { ActionId = "context.note.acousticretake", KeyName = "R", ModifiersName = "Shift" },
                 new ShortcutBinding { ActionId = "pianoroll.menu.notes.bakepitch", KeyName = "K", ModifiersName = "Alt" },
 
                 // Tails and Overlap
@@ -714,43 +653,41 @@ namespace OpenUtau.Core.Util {
             public bool LyricLivePreview = true;
             public bool LyricApplySelectionOnly = true;
             public bool VoicebankPublishUseIgnore = true;
-            public string VoicebankPublishIgnores = @"#Adobe Audition
-*.pkf
+            public string VoicebankPublishIgnores = """
+                #Adobe Audition
+                *.pkf
 
-#UTAU Engines
-*.ctspec
-*.d4c
-*.dio
-*.frc
-*.frt
-#*.frq
-*.harvest
-*.lessaudio
-*.llsm
-*.mrq
-*.pitchtier
-*.pkf
-*.platinum
-*.pmk
-*.sc.npz
-*.star
-*.uspec
-*.vs4ufrq
+                #UTAU Engines
+                *.ctspec
+                *.d4c
+                *.dio
+                *.frc
+                *.frt
+                #*.frq
+                *.harvest
+                *.lessaudio
+                *.llsm
+                *.mrq
+                *.pitchtier
+                *.pkf
+                *.platinum
+                *.pmk
+                *.sc.npz
+                *.star
+                *.uspec
+                *.vs4ufrq
 
-#UTAU related tools
-\$read
-*.setParam-Scache
-*.lbp
-*.lbp.caches/*
+                #UTAU related tools
+                \$read
+                *.setParam-Scache
+                *.lbp
+                *.lbp.caches/*
 
-#OpenUtau
-errors.txt
-";
+                #OpenUtau
+                errors.txt
+                """;
             public string RecoveryPath = string.Empty;
-            public bool DetachPianoRoll = false;
-
-            /// <summary>Connect DAW plugin instances as soon as they are advertised.</summary>
-            public bool DawAutoConnect = false;
+            public bool DetachPianoRoll = false; // Lunai: piano roll docked by default (upstream 0.1.576: true)
 
             // ----- Mix FX (post-processing) -----
             // Per-track FX state lives in UTrack.MixFx and the project ustx.
@@ -760,10 +697,9 @@ errors.txt
             public List<MixFxUserPreset> MixFxUserPresets = new List<MixFxUserPreset>();
 
             // Legacy
-            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public int? Theme;
             public bool? PreferPortAudio = false;
-            public double UiScale = 1.0;
 
             public void MigrateRealTimePitchMode() {
                 if (RealTimePitchGeneration && RealTimePitchMode == (int)LivePitchMode.Off) {
@@ -771,7 +707,7 @@ errors.txt
                 }
                 RealTimePitchGeneration = false;
                 if (RealTimePitchMode < (int)LivePitchMode.Off
-                    || RealTimePitchMode > (int)LivePitchMode.SuperFast) {
+                    || RealTimePitchMode > (int)LivePitchMode.Fast) {
                     RealTimePitchMode = (int)LivePitchMode.Off;
                 }
             }

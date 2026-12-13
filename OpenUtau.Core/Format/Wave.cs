@@ -67,7 +67,38 @@ namespace OpenUtau.Core.Format {
             if (provider.WaveFormat.Channels > 2) {
                 provider = provider.ToStereo();
             }
-            return GetSamples(provider);
+            return GetSamples(provider, ExpectedSampleCount(waveStream, provider.WaveFormat.Channels));
+        }
+
+        /// <summary>
+        /// Mono 44.1 kHz samples of a file (the left channel of a stereo file), as the renderers
+        /// read their cached wav files. Same samples as
+        /// <c>GetSamples(waveStream.ToSampleProvider().ToMono(1, 0))</c>, with the result array
+        /// made once.
+        /// </summary>
+        public static float[] GetMonoSamples(WaveStream waveStream) {
+            return GetSamples(waveStream.ToSampleProvider().ToMono(1, 0), ExpectedSampleCount(waveStream, 1));
+        }
+
+        /// <summary>
+        /// A guess of how many 44.1 kHz samples <paramref name="waveStream"/> gives with
+        /// <paramref name="outChannels"/> channels, so the result array can be made once.
+        /// Exact for uncompressed 44.1 kHz files; 0 when the stream cannot tell.
+        /// </summary>
+        internal static long ExpectedSampleCount(WaveStream waveStream, int outChannels) {
+            try {
+                var format = waveStream.WaveFormat;
+                if (format.BlockAlign <= 0 || format.SampleRate <= 0 || waveStream.Length <= 0) {
+                    return 0;
+                }
+                long frames = waveStream.Length / format.BlockAlign;
+                if (format.SampleRate != 44100) {
+                    frames = (long)Math.Ceiling(frames * 44100.0 / format.SampleRate);
+                }
+                return frames * outChannels;
+            } catch (Exception) {
+                return 0;
+            }
         }
 
         /// <summary>Writes a 44.1 kHz mono float buffer as a 16-bit WAV — the renderer cache file format.</summary>
@@ -90,16 +121,45 @@ namespace OpenUtau.Core.Format {
         }
 
         public static float[] GetSamples(ISampleProvider sampleProvider) {
+            return GetSamples(sampleProvider, 0);
+        }
+
+        /// <summary>
+        /// Reads every sample, resampled to 44.1 kHz. <paramref name="expectedLength"/> is a guess
+        /// of the sample count (0 = unknown): with a right guess the result array is made once,
+        /// without growing lists and extra copies. The provider is read exactly as before, so the
+        /// samples are the same.
+        /// </summary>
+        public static float[] GetSamples(ISampleProvider sampleProvider, long expectedLength) {
             if (sampleProvider.WaveFormat.SampleRate != 44100) {
                 sampleProvider = new WdlResamplingSampleProvider(sampleProvider, 44100);
             }
-            List<float> samples = new List<float>();
-            float[] buffer = new float[44100];
+            // Always the same 44100-float buffer at offset 0, as before: NAudio's resampler gives
+            // different samples when it writes into a larger array.
+            const int request = 44100;
+            float[] buffer = new float[request];
+            long capacity = expectedLength > 0 ? expectedLength : request * 8L;
+            float[] data = new float[Math.Min(capacity, Array.MaxLength)];
+            int filled = 0;
             int n;
-            while ((n = sampleProvider.Read(buffer, 0, buffer.Length)) > 0) {
-                samples.AddRange(buffer.Take(n));
+            while ((n = sampleProvider.Read(buffer, 0, request)) > 0) {
+                if (n > data.Length - filled) {
+                    long needed = (long)filled + n;
+                    if (needed > Array.MaxLength) {
+                        throw new InvalidOperationException("Audio is too long to load.");
+                    }
+                    long grown = expectedLength > 0 ? needed + request * 4L : Math.Max(data.Length * 2L, needed);
+                    Array.Resize(ref data, (int)Math.Min(grown, Array.MaxLength));
+                }
+                Array.Copy(buffer, 0, data, filled, n);
+                filled += n;
             }
-            return samples.ToArray();
+            if (filled == data.Length) {
+                return data;
+            }
+            var result = GC.AllocateUninitializedArray<float>(filled);
+            Array.Copy(data, result, filled);
+            return result;
         }
 
         public static DiscreteSignal GetSignal(ISampleProvider sampleProvider) {

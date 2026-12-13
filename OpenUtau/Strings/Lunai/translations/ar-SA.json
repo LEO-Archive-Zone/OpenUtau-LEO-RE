@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "إظهار معاينة مسار الكاميرا",
   "prefs.playback.pitchfollow.threshold": "عتبة نصف النغمة",
   "prefs.playback.pitchfollow.verticalposition": "الموضع الرأسي للنغمة",
+  "prefs.rendering.diffsingerpitchlocalretaking": "إعادة أخذ محلية لطبقة DiffSinger",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "إظهار معاينة رقعة F0 الصوتية على لفة البيانو",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "استيفاء F0 للصوامت غير المجهورة في DiffSinger (تجريبي)",
   "prefs.shortcut.search.watermark": "بحث بالاسم أو المفتاح...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "فتح مركز المغنين",
   "workspace.panel.close": "إغلاق اللوحة",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "تصيير",
   "workspace.panel.view": "عرض",
-  "workspace.tracks": "المسارات",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "المسارات"
 }

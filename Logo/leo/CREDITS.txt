@@ -1,0 +1,24 @@
+OpenUtau-LEO logo
+=================
+
+Icon: based on the OpenUtau logo (Logo/openutau.svg) by StAkira,
+part of OpenUtau, released under the MIT License.
+Copyright (c) 2014 StAkira. The note shapes (stem, "u" and "o") are taken
+from that logo, in their original position, on a new night-sky gradient with the stars of the
+constellation Leo (Regulus is the bright star).
+
+Lettering: Space Grotesk, Copyright 2020 The Space Grotesk Project Authors,
+SIL Open Font License 1.1 (see SpaceGrotesk-OFL.txt). The letters are converted to
+outlines, so the font does not need to be installed.
+
+Files
+-----
+openutau-leo-icon.svg          full icon (with the Leo constellation)
+openutau-leo-icon-small.svg    simple icon for 16-64 px (only Regulus)
+openutau-leo-banner-light.svg  icon + name, light background
+openutau-leo-banner-dark.svg   icon + name, dark background
+openutau-leo-banner-animated.svg  icon + name on a night sky that fades between twilight
+                               and starry night, with twinkling stars (README banner;
+                               still for people who turn off motion)
+openutau-leo-wordmark-*.svg    name only (dark / white letters)
+The app's own icon and name images are in OpenUtau/Assets.

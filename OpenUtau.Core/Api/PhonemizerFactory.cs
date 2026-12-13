@@ -1,10 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core;
 
 namespace OpenUtau.Api {
     public class PhonemizerFactory {
@@ -19,13 +19,7 @@ namespace OpenUtau.Api {
         public string author;
         public string language;
 
-        /// <summary>
-        /// Identifies the phonemizer in projects, singer configs and preferences.
-        /// Must equal <see cref="Phonemizer.Id"/> of the phonemizers it creates.
-        /// </summary>
-        public virtual string Id => type.FullName!;
-
-        public virtual Phonemizer Create() {
+        public Phonemizer Create() {
             var phonemizer = Activator.CreateInstance(type) as Phonemizer;
             phonemizer.Name = name;
             phonemizer.Tag = tag;
@@ -38,7 +32,6 @@ namespace OpenUtau.Api {
             : $"[{tag}] {name} (Contributed by {author})";
 
         private static readonly ConcurrentDictionary<Type, PhonemizerFactory> factories = new();
-        private static readonly ConcurrentDictionary<string, PhonemizerFactory> registeredFactories = new();
         private static PhonemizerFactory[] orderedFactories = [];
         public static PhonemizerFactory Get(Type type) {
             if (factories.TryGetValue(type, out var factory)) {
@@ -51,69 +44,27 @@ namespace OpenUtau.Api {
             factory = new PhonemizerFactory() {
                 type = type,
                 name = attr.Name,
-                tag = NormalizeDisplayTag(attr.Tag),
+                tag = attr.Tag,
                 author = attr.Author,
                 language = attr.Language,
             };
             return factories.GetOrAdd(type, factory);
         }
 
-        public static PhonemizerFactory? Get(string id) {
-            if (id == null) {
-                return null;
-            }
+        public static PhonemizerFactory? Get(string typeFullName) {
             foreach (var factory in factories.Values) {
-                if (factory.Id == id) {
+                if (factory.type.FullName == typeFullName) {
                     return factory;
                 }
             }
-            return registeredFactories.TryGetValue(id, out var registered) ? registered : null;
-        }
-
-        /// <summary>
-        /// Adds a factory that is not a phonemizer type, such as a script phonemizer from a package.
-        /// Call <see cref="BuildList"/> afterwards.
-        /// </summary>
-        public static void Register(PhonemizerFactory factory) {
-            registeredFactories[factory.Id] = factory;
-        }
-
-        /// <summary>
-        /// Removes a factory added with <see cref="Register"/>. Call <see cref="BuildList"/> afterwards.
-        /// </summary>
-        public static void Unregister(string id) {
-            registeredFactories.TryRemove(id, out _);
+            return null;
         }
 
         public static void BuildList() {
-            orderedFactories = factories.Values.Concat(registeredFactories.Values).OrderBy(f => f.tag).ToArray();
+            orderedFactories = factories.Values.OrderBy(f => f.tag).ToArray();
         }
 
         public static PhonemizerFactory[] GetAll() => orderedFactories;
-
-        /// <summary>
-        /// Map upstream/plugin DIFFS-style tags to Lunai list labels (e.g. Japanese, Korean+).
-        /// </summary>
-        static string NormalizeDisplayTag(string tag) {
-            if (string.Equals(tag, "DIFFS PL", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(tag, "DIFFS PL ", StringComparison.OrdinalIgnoreCase)) {
-                return "Polish";
-            }
-            if (string.Equals(tag, "DIFFS FI", StringComparison.OrdinalIgnoreCase)) {
-                return "Finnish";
-            }
-            if (string.Equals(tag, "DIFFS AR", StringComparison.OrdinalIgnoreCase)) {
-                return "Arabic";
-            }
-            if (string.Equals(tag, "DIFFS IS MULTI", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(tag, "DIFFS IS", StringComparison.OrdinalIgnoreCase)) {
-                return "Icelandic";
-            }
-            if (string.Equals(tag, "DIFFS JA+", StringComparison.OrdinalIgnoreCase)) {
-                return "Japanese+";
-            }
-            return tag;
-        }
 
         static bool LanguageEquals(string? language, string expected) {
             return string.Equals(language, expected, StringComparison.OrdinalIgnoreCase);
@@ -255,9 +206,9 @@ namespace OpenUtau.Api {
         }
     }
 
-    /// <summary>The installed phonemizers, by the id a default_phonemizer key takes.</summary>
+    /// <summary>The installed phonemizers, by the type name a default_phonemizer key takes.</summary>
     public class PhonemizerTypeValues : IYamlValueSource {
         public IEnumerable<YamlValue> GetValues() => (PhonemizerFactory.GetAll() ?? Array.Empty<PhonemizerFactory>())
-            .Select(factory => new YamlValue(factory.Id, factory.ToString()));
+            .Select(factory => new YamlValue(factory.type.FullName ?? factory.type.Name, factory.ToString()));
     }
 }

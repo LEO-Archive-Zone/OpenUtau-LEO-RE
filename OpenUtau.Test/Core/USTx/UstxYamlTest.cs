@@ -1,4 +1,4 @@
-using Xunit;
+﻿using Xunit;
 
 namespace OpenUtau.Core.Ustx {
     public class UstxYamlTest {

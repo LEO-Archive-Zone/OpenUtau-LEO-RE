@@ -188,6 +188,7 @@ Wil je verder gaan met splitten bij de dichtbije positie na de afspeelkop met ge
   <system:String x:Key="errors.failed.openfile">Openen mislukt</system:String>
   <system:String x:Key="errors.failed.openlocation">Openen van locatie mislukt</system:String>
   <system:String x:Key="errors.failed.opennewerproject">Projectbestand is nieuwer dan het programma! Upgrade OpenUtau!</system:String>
+  <!--<system:String x:Key="errors.failed.prerender">Failed to render in the background.</system:String>-->
   <system:String x:Key="errors.failed.render">Renderen mislukt.</system:String>
   <system:String x:Key="errors.failed.runeditingmacro">Uitvoeren van bewerkingsmacro mislukt</system:String>
   <system:String x:Key="errors.failed.save">Opslaan mislukt</system:String>
@@ -200,6 +201,8 @@ Wil je verder gaan met splitten bij de dichtbije positie na de afspeelkop met ge
   <system:String x:Key="errors.install.cpp">Probeer de nieuwste versie van Visual C++ Redistributable te installeren. https://learn.microsoft.com/en-US/cpp/windows/latest-supported-vc-redist?view=msvc-170</system:String>
   <system:String x:Key="errors.lyrics.regex">Teken niet toegestaan ​​in reguliere expressie</system:String>
   <system:String x:Key="errors.lyrics.regexpreview">- fout in reguliere expressie -</system:String>
+  <!--<system:String x:Key="errors.resampler.failed.message">Resampler failed to create output file(s). Resampler errors like this are often caused by oto.ini configuration issues. Consider generating a singer error report to check for such issues.</system:String>-->
+  <!--<system:String x:Key="errors.toast.details">(Click here for details)</system:String>-->
 
   <system:String x:Key="exesetup.installing">"{0}" installeren...</system:String>
   <system:String x:Key="exesetup.linux">Om exe resamplers of wavtools op Linux te gebruiken:
@@ -322,6 +325,7 @@ Wil je verder gaan met splitten bij de dichtbije positie na de afspeelkop met ge
   <!--<system:String x:Key="menu.tools">Tools</system:String>-->
   <system:String x:Key="menu.tools.clearcache">Cache Legen</system:String>
   <system:String x:Key="menu.tools.debugwindow">Debugvenster</system:String>
+  <!--<system:String x:Key="menu.tools.dependency.install">Install Dependency (.oudep)...</system:String>-->
   <system:String x:Key="menu.tools.fullscreen">Volledig scherm</system:String>
   <system:String x:Key="menu.tools.layout">Indeling</system:String>
   <system:String x:Key="menu.tools.layout.hsplit11">Horizontaal 1:1</system:String>
@@ -448,6 +452,7 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="packages.unknownversion">onbekende versie</system:String>
   <!--<system:String x:Key="packages.update">Update</system:String>-->
 
+  <!--<system:String x:Key="phoneme.show.error">Alt + Click to view the full error</system:String>-->
   <system:String x:Key="phoneticassistant.caption">Fonetische assistent</system:String>
   <system:String x:Key="phoneticassistant.copy">Kopieer</system:String>
 
@@ -456,6 +461,7 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="pianoroll.menu.batch.running">Huidige batch-bewerking</system:String>
   <!--<system:String x:Key="pianoroll.menu.external">External</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics">Songtekst</system:String>
+  <!--<system:String x:Key="pianoroll.menu.lyrics.addphonetichints">Add Phonetic Hint</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplus">Vervang "-" door "+"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplustilda">Vervang "-" door "+~"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.edit">Bewerk Lyrics</system:String>
@@ -517,6 +523,9 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="pianoroll.snapdiv">Nootkoppelingsonderverdeling</system:String>
   <system:String x:Key="pianoroll.toggle.expressions">Bekijk Expressies (L)</system:String>
   <system:String x:Key="pianoroll.toggle.finalpitch">Bekijk de final toonhoogte om te renderen (R)</system:String>
+  <!--<system:String x:Key="pianoroll.toggle.hidepianoroll">Hide Piano Roll</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.fast">Live Pitch (Fast): auto-regenerate DiffSinger pitch after edits (fastest)</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.normal">Live Pitch (Normal): auto-regenerate DiffSinger pitch after edits</system:String>-->
   <system:String x:Key="pianoroll.toggle.noteparams">Bekijk Nootparameters (\)</system:String>
   <!--<system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>-->
   <system:String x:Key="pianoroll.toggle.phoneme">Toon fonemen (O)</system:String>
@@ -551,6 +560,10 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
     Left click to draw straight line
     Right click to reset
     Hold Ctrl to select</system:String>-->
+  <!--<system:String x:Key="pianoroll.tool.pitchpoint">Pitch Point Tool (5)
+    Left click to add point
+    Drag to move only the point
+    Hold Ctrl to select</system:String>-->
   <!--<system:String x:Key="pianoroll.tool.pitchscurve">Pitch S-Curve Tool (Shift + 3)
     Drag to draw S-curve, release to enter adjusting mode
     Move mouse to tune S-curve strength, click to apply
@@ -575,6 +588,7 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">Slaat de uitvoer van de resampler op in logbestanden. Deze optie vertraagt de UI en rendering.</system:String>
   <system:String x:Key="prefs.advanced.stable">Stabiel</system:String>
   <system:String x:Key="prefs.advanced.vlabelerpath">Locatie van vLabaler</system:String>
+  <!--<system:String x:Key="prefs.advanced.wayland">Use Wayland</system:String>-->
   <system:String x:Key="prefs.advanced.winepath">Locatie van Wine (instellen om wine in te schakelen voor compitabiliteit)</system:String>
   <system:String x:Key="prefs.appearance">Uiterlijk</system:String>
   <system:String x:Key="prefs.appearance.customtheme.create.empty">Themanaam mag niet leeg zijn.</system:String>
@@ -587,8 +601,12 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="prefs.appearance.degree.numbered">Genummerd (1 2 3 4 5 6 7)</system:String>
   <system:String x:Key="prefs.appearance.degree.off">Uit</system:String>
   <!--<system:String x:Key="prefs.appearance.degree.solfege">Solfège (do re mi fa sol la ti)</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>-->
   <system:String x:Key="prefs.appearance.diffsingerlangcodehide">Verberg taalprefix van foneembewerker</system:String>
   <system:String x:Key="prefs.appearance.lang">Taal</system:String>
+  <!--<system:String x:Key="prefs.appearance.notehoverglow">Note hover glow</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotebounce">Bounce notes on playback</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotehighlight">Highlight notes on playback</system:String>-->
   <system:String x:Key="prefs.appearance.showghostnotes">Noten van andere tracks weergeven op pianorol</system:String>
   <system:String x:Key="prefs.appearance.showicon">Toon icoon op pianorol</system:String>
   <system:String x:Key="prefs.appearance.showportrait">Toon portret op pianorol</system:String>
@@ -601,6 +619,10 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="prefs.cache.clearonquit">Verwijder cache bij sluiten</system:String>
   <!--<system:String x:Key="prefs.cache.diffsingertensorcache">DiffSinger Tensor Cache</system:String>-->
   <system:String x:Key="prefs.caption">Voorkeuren</system:String>
+  <!--<system:String x:Key="prefs.channel">Release Channel</system:String>-->
+  <!--<system:String x:Key="prefs.channel.alpha">Alpha</system:String>-->
+  <!--<system:String x:Key="prefs.channel.beta">Beta</system:String>-->
+  <!--<system:String x:Key="prefs.channel.stable">Stable</system:String>-->
   <!--<system:String x:Key="prefs.diffsinger">DiffSinger</system:String>-->
   <system:String x:Key="prefs.editing">Bewerken</system:String>
   <system:String x:Key="prefs.general">Algemeen</system:String>
@@ -623,6 +645,7 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="prefs.playback.backend">Audio-backend</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Automatisch</system:String>
   <!--<system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>-->
+  <!--<system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>-->
   <system:String x:Key="prefs.playback.cursorposition">Cursorpositie</system:String>
   <system:String x:Key="prefs.playback.device">Afspeelapparaat</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">Op pauze</system:String>
@@ -638,6 +661,8 @@ Waarschuwing: deze optie verwijdert aangepaste voorinstellingen.</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepspitch">DiffSinger Renderstappen voor Toonhoogte</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepsvariance">DiffSinger Renderstappen voor Variance</system:String>
   <!--<system:String x:Key="prefs.rendering.diffsingervariancelocalpitchpatch">DiffSinger Local Variance Update for Pitch Edits</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.gamebackend">GAME Inference Backend</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxrunner">Machine Learning Runner</system:String>-->
   <system:String x:Key="prefs.rendering.phasecomp">Phase Compensatie</system:String>
@@ -758,6 +783,8 @@ De voicebank werkt mogelijk niet op een ander OS.</system:String>
   <system:String x:Key="singersetup.textfileencoding.prompt">Kies een codering waardoor de bestandsinhoud er correct uitziet.</system:String>
   <system:String x:Key="singersetup.title">Zangersetup</system:String>
 
+  <!--<system:String x:Key="themeeditor.cancel">Cancel</system:String>-->
+  <!--<system:String x:Key="themeeditor.save">Save</system:String>-->
   <system:String x:Key="themeeditor.title">Themabewerker</system:String>
 
   <system:String x:Key="tip.aliasbox">Overschrijf Alias</system:String>
@@ -790,6 +817,7 @@ Algemeen
     Spatie: Afspelen</system:String>
   <system:String x:Key="tip.notes.zoomx">◀ Scroll hier om horizontaal in te zoomen ▶</system:String>
   <system:String x:Key="tip.notes.zoomy">Scroll hier om verticaal in te zoomen ▶</system:String>
+  <!--<system:String x:Key="tip.playback.loop">Loop playback</system:String>-->
 
   <system:String x:Key="tracks.duplicate">Dupliceer track</system:String>
   <system:String x:Key="tracks.duplicatesettings">Dupliceer track instellingen</system:String>

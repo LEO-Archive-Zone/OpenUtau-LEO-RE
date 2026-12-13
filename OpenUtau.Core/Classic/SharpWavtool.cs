@@ -48,7 +48,7 @@ namespace OpenUtau.Classic {
                 var segment = new Segment();
                 if(item.phone.direct){
                     using (var waveStream = Wave.OpenFile(item.inputFile)) {
-                        float[] samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                        float[] samples = Wave.GetMonoSamples(waveStream);
                         int offset = (int)(item.offset / 1000 * 44100);
                         int cutoff = (int)(item.cutoff / 1000 * 44100);
                         int length = cutoff >= 0 ? (samples.Length - offset - cutoff) : -cutoff;
@@ -63,7 +63,7 @@ namespace OpenUtau.Classic {
                             continue;
                         }
                         using (var waveStream = Wave.OpenFile(item.outputFile)) {
-                            segment.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                            segment.samples = Wave.GetMonoSamples(waveStream);
                         }
                     }
                 }
@@ -139,7 +139,7 @@ namespace OpenUtau.Classic {
         private double GetF0AtSample(RenderPhrase phrase, float sampleIndex) {
             float sampleMs = sampleIndex / 44100f * 1000f;
             int sampleTick = phrase.timeAxis.MsPosToTickPos(phrase.positionMs - phrase.leadingMs + sampleMs);
-            int pitchIndex = (int)Math.Round((double)(sampleTick - (phrase.position - phrase.pitchLeading)) / 5);
+            int pitchIndex = (int)Math.Round((double)(sampleTick - (phrase.position - phrase.leading)) / 5);
             pitchIndex = Math.Clamp(pitchIndex, 0, phrase.pitches.Length - 1);
             return MusicMath.ToneToFreq(phrase.pitches[pitchIndex] / 100);
         }

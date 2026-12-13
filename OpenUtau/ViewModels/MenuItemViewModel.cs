@@ -4,9 +4,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Data;
+using Avalonia.Data.Core;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Markup.Xaml.MarkupExtensions.CompiledBindings;
 using Avalonia.Threading;
 using OpenUtau.Api;
 using OpenUtau.App.Controls;
@@ -40,63 +43,33 @@ namespace OpenUtau.App.ViewModels {
 
     public sealed class MenuSeparatorViewModel : MenuItemViewModel {
         public MenuSeparatorViewModel() {
-            // Visual header is lazy: Avalonia controls must be created on the UI thread.
+            Header = new Panel {
+                Height = 8,
+                Background = Brushes.Transparent,
+                IsHitTestVisible = false,
+            };
             Height = 8;
             IsEnabled = false;
         }
 
-        public override object HeaderViewModel => EnsureHeader();
-
-        object EnsureHeader() {
-            if (Header != null) {
-                return Header;
-            }
-            void Create() {
-                Header ??= new Panel {
-                    Height = 8,
-                    Background = Brushes.Transparent,
-                    IsHitTestVisible = false,
-                };
-            }
-            if (Dispatcher.UIThread.CheckAccess()) {
-                Create();
-            } else {
-                Dispatcher.UIThread.Invoke(Create);
-            }
-            return Header!;
-        }
+        public override object HeaderViewModel => Header!;
     }
 
     public sealed class PhonemizerMenuSeparatorViewModel : MenuItemViewModel {
         public PhonemizerMenuSeparatorViewModel() {
-            // Tall enough that inset ContextMenu item margins do not clip the line.
-            Height = 9;
+            Header = new Border {
+                Height = 1,
+                Margin = new Thickness(0),
+                Background = ThemeManager.MutedIconBrush,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+            };
+            Height = 1;
             IsEnabled = false;
         }
 
-        public override object HeaderViewModel => EnsureHeader();
-
-        object EnsureHeader() {
-            if (Header != null) {
-                return Header;
-            }
-            void Create() {
-                Header ??= new Border {
-                    Height = 1,
-                    Margin = new Thickness(10, 4),
-                    Background = ThemeManager.MutedIconBrush,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    IsHitTestVisible = false,
-                };
-            }
-            if (Dispatcher.UIThread.CheckAccess()) {
-                Create();
-            } else {
-                Dispatcher.UIThread.Invoke(Create);
-            }
-            return Header!;
-        }
+        public override object HeaderViewModel => Header!;
     }
 
     public class PhonemizerMenuItemViewModel : MenuItemViewModel {

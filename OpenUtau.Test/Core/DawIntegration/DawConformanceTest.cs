@@ -93,7 +93,7 @@ namespace OpenUtau.Core.DawIntegration {
             built.RegisterExpression(new UExpressionDescriptor("direct", "dir", 0, 100, 0));
             built.RegisterExpression(new UExpressionDescriptor("shift", "shft", 0, 100, 0));
             built.RegisterExpression(new UExpressionDescriptor("attack", "atk", 0, 100, 100));
-            built.RegisterExpression(new UExpressionDescriptor("decay", "dec", 0, 100, 0));
+            built.RegisterExpression(new UExpressionDescriptor("decay", "dec", 0, 100, 100));
             built.tracks.Clear();
             built.tracks.Add(new UTrack("Lead") { TrackNo = 0, Volume = -3, Pan = -20 });
             // v1.2: the singer/engine informational fields travel on updateTracks. The values
@@ -127,9 +127,7 @@ namespace OpenUtau.Core.DawIntegration {
                 for (int i = 0; i < length; i++) {
                     ramp[i] = i;
                 }
-                var hash = part.renderPhrases[0].hash;
-                planner.RegisterPcm(part, hash, 0, 2000, 2, ramp);
-                planner.MarkPartComplete(part, new[] { hash });
+                planner.RegisterPcm(part, part.renderPhrases[0].hash, 0, 2000, 2, ramp);
             }
             return built;
         }

@@ -3,14 +3,16 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
-using OpenUtau.App.Controls;
+using Avalonia.Threading;
 using OpenUtau.App.Views;
 using OpenUtau.Colors;
+using OpenUtau.Core;
 using Serilog;
 
 namespace OpenUtau.App {
@@ -23,21 +25,50 @@ namespace OpenUtau.App {
 #endif
             InitializeCulture();
             InitializeTheme();
-            InitializeUiScale();
             Log.Information("Initialized application.");
         }
 
         public override void OnFrameworkInitializationCompleted() {
             Log.Information("Framework initialization completed.");
-            UnhandledExceptionGuard.InstallUiThreadHandlers();
-            SmoothScrollViewer.RegisterClassHandlers();
-            WorkspaceScrollbarHelper.RegisterClassHandlers();
+            RegisterUnhandledExceptionHandlers();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) {
                 desktop.MainWindow = new SplashWindow();
             }
 
             base.OnFrameworkInitializationCompleted();
-            UiFontManager.Apply();
+        }
+
+        // Program.InitLogging() only hooks AppDomain.UnhandledException, which can log but can not
+        // keep the process alive. The two hooks below cover the cases a user actually hits: an
+        // exception escaping an async void UI handler, and a faulted Task nobody awaited.
+        // Both are logged and surfaced instead of taking the whole application down.
+        void RegisterUnhandledExceptionHandlers() {
+            TaskScheduler.UnobservedTaskException += (sender, args) => {
+                // Cancellation is normal control flow here: renders and phonemization are
+                // cancelled all the time, and those exceptions are not failures.
+                var cancelled = args.Exception.InnerExceptions.All(e => e is OperationCanceledException);
+                if (cancelled) {
+                    Log.Debug("Unobserved task exception (cancellation).");
+                } else {
+                    Log.Error(args.Exception, "Unobserved task exception");
+                    try {
+                        DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(args.Exception));
+                    } catch (Exception e) {
+                        Log.Error(e, "Failed to report an unobserved task exception");
+                    }
+                }
+                args.SetObserved();
+            };
+
+            Dispatcher.UIThread.UnhandledException += (sender, args) => {
+                Log.Error(args.Exception, "Unhandled UI exception");
+                args.Handled = true;
+                try {
+                    DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(args.Exception));
+                } catch (Exception e) {
+                    Log.Error(e, "Failed to report an unhandled UI exception");
+                }
+            };
         }
 
         public void InitializeCulture() {
@@ -58,7 +89,6 @@ namespace OpenUtau.App {
             // Force using InvariantCulture to prevent issues caused by culture dependent string conversion, especially for floating point numbers.
             Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
             Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
-            UiFontManager.Apply();
             Log.Information("Initialized culture.");
         }
 
@@ -116,7 +146,6 @@ namespace OpenUtau.App {
             if (language != "en-US" && lunaiLanguages.TryGetValue(language, out var lunaiLocale)) {
                 Current.Resources.MergedDictionaries.Add(lunaiLocale);
             }
-            UiFontManager.Apply();
         }
 
         static async void InitializeTheme() {
@@ -129,19 +158,6 @@ namespace OpenUtau.App {
             }
             SetTheme();
             Log.Information("Initialized theme.");
-        }
-
-        /// <summary>
-        /// Runs the package loaders again and re-applies the theme after packages
-        /// were installed, removed or edited (developer live-reload / JS phonemizers).
-        /// </summary>
-        public static async void ReloadPackages() {
-            try {
-                await OudepLoaderRegistry.LoadAllAsync();
-            } catch (Exception e) {
-                Log.Error(e, "Failed to load themes from packages.");
-            }
-            SetTheme();
         }
 
         public static void SetTheme() {
@@ -185,56 +201,6 @@ namespace OpenUtau.App {
             var res = Current?.Resources;
             foreach (var item in resDict) {
                 res![item.Key] = item.Value;
-            }
-        }
-
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, object> scaledWindows = new();
-
-        public static void InitializeUiScale() {
-            SetUiScale(Core.Util.Preferences.Default.UiScale);
-
-            Window.WindowOpenedEvent.AddClassHandler<Window>((window, args) => {
-                // MainWindow and PianoRollDetachedWindow already persist their own sizes.
-                if (window is Views.MainWindow || window is Views.PianoRollDetachedWindow) {
-                    return;
-                }
-                if (!scaledWindows.TryAdd(window, new object())) {
-                    return;
-                }
-
-                double scale = Core.Util.Preferences.Default.UiScale;
-                if (Math.Abs(scale - 1.0) < 0.001) {
-                    return;
-                }
-
-                var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
-                double maxWidth = screen != null ? (screen.WorkingArea.Width / screen.Scaling) * 0.95 : double.PositiveInfinity;
-                double maxHeight = screen != null ? (screen.WorkingArea.Height / screen.Scaling) * 0.95 : double.PositiveInfinity;
-
-                double targetWidth = !double.IsNaN(window.Width) ? window.Width : window.MinWidth;
-                if ((window.SizeToContent == SizeToContent.Manual || window.SizeToContent == SizeToContent.Height)
-                    && targetWidth > 0 && !double.IsInfinity(targetWidth)) {
-                    if (window.MinWidth > 0 && !double.IsInfinity(window.MinWidth)) {
-                        window.MinWidth = Math.Min(window.MinWidth * scale, maxWidth);
-                    }
-                    window.Width = Math.Min(targetWidth * scale, maxWidth);
-                }
-
-                double targetHeight = !double.IsNaN(window.Height) ? window.Height : window.MinHeight;
-                if ((window.SizeToContent == SizeToContent.Manual || window.SizeToContent == SizeToContent.Width)
-                    && targetHeight > 0 && !double.IsInfinity(targetHeight)) {
-                    if (window.MinHeight > 0 && !double.IsInfinity(window.MinHeight)) {
-                        window.MinHeight = Math.Min(window.MinHeight * scale, maxHeight);
-                    }
-                    window.Height = Math.Min(targetHeight * scale, maxHeight);
-                }
-            });
-        }
-
-        public static void SetUiScale(double scale) {
-            scale = Math.Clamp(scale, 0.75, 2.0);
-            if (Current != null) {
-                Current.Resources["UiScale"] = scale;
             }
         }
     }

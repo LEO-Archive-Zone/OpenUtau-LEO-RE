@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.IO;
@@ -33,8 +33,6 @@ namespace OpenUtau.Classic {
         public string Suffix { get; set; } = string.Empty;
         [Description("Pitches this subbank is used for. Each range is written as \"C1-C4\" or \"C4\".")]
         public string[] ToneRanges { get; set; }
-        [Description("Optional tip text for this voice color, shown in the UI.")]
-        public string Description { get; set; }
     }
 
     public class VoicebankConfig {

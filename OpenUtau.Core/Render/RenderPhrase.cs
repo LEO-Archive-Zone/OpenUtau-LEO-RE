@@ -1,55 +1,20 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using K4os.Hash.xxHash;
 using OpenUtau.Classic;
-using OpenUtau.Core.DiffSinger;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Render {
-    /// <summary>Neighbor phoneme attached for DiffSinger Smart merge context (duration capped).</summary>
-    public readonly struct SmartMergeContextPhone {
-        public readonly string Phoneme;
-        public readonly double DurationMs;
-        public readonly int Tone;
-        /// <summary>Absolute ms where this (possibly truncated) context segment starts.</summary>
-        public readonly double PositionMs;
-        /// <summary>
-        /// Part-relative tick for note-to-note portamento: previous note end (leading)
-        /// or next note start (trailing). Same target as in-phrase merge gaps.
-        /// </summary>
-        public readonly int NeighborNotePosition;
-        /// <summary>Adjusted tone of <see cref="NeighborNotePosition"/>'s note.</summary>
-        public readonly float NeighborNoteTone;
-
-        public SmartMergeContextPhone(
-                string phoneme, double durationMs, int tone, double positionMs,
-                int neighborNotePosition, float neighborNoteTone) {
-            Phoneme = phoneme;
-            DurationMs = durationMs;
-            Tone = tone;
-            PositionMs = positionMs;
-            NeighborNotePosition = neighborNotePosition;
-            NeighborNoteTone = neighborNoteTone;
-        }
-
-        public double EndMs => PositionMs + DurationMs;
-    }
-
     public class RenderNote {
         public readonly string lyric;
         public readonly int tone;
         public readonly int tuning;
         public readonly float adjustedTone;
-
-        /// <summary>Index of the note in the part's note list.</summary>
-        public readonly int noteIndex;
-        /// <summary>Part note index of the note this one extends with "+", or -1.</summary>
-        public readonly int extends;
 
         public readonly int position;
         public readonly int duration;
@@ -64,8 +29,6 @@ namespace OpenUtau.Core.Render {
             tone = note.Tone;
             tuning = note.Tuning;
             adjustedTone = note.AdjustedTone;
-            noteIndex = note.Index;
-            extends = note.Extends;
 
             position = partPosition + note.Position - phrasePosition;
             duration = note.Duration;
@@ -91,12 +54,7 @@ namespace OpenUtau.Core.Render {
         public readonly double leadingMs;
 
         public readonly string phoneme;
-        /// <summary>Optional DiffSinger blend target phoneme; null/empty = off.</summary>
-        public readonly string? blendPhoneme;
-        /// <summary>0–100 blend toward <see cref="blendPhoneme"/>; 0 = off.</summary>
-        public readonly int blendWeight;
         public readonly int tone;
-        /// <summary>Index of the owning note in the part's note list, or -1.</summary>
         public readonly int noteIndex;
         public readonly double tempo;
         public readonly UTempo[] tempos;
@@ -151,10 +109,7 @@ namespace OpenUtau.Core.Render {
             leading = phoneme.Leading;
 
             this.phoneme = phoneme.Phoneme;
-            blendPhoneme = phoneme.BlendPhoneme;
-            blendWeight = phoneme.BlendWeight;
             tone = phoneme.Tone;
-            noteIndex = phoneme.NoteIndex;
             tempos = phoneme.Tempos;
             tempo = phoneme.Tempo;
             adjustedTempo = phoneme.AdjustedTempo;
@@ -180,13 +135,12 @@ namespace OpenUtau.Core.Render {
             hash = Hash();
         }
         private ulong Hash() {
-            using (var stream = new MemoryStream()) {
+            // LEO 0.3.83: hashed as written (same bytes, same value as before), no MemoryStream.
+            using (var stream = new Util.XxHashStream()) {
                 using (var writer = new BinaryWriter(stream)) {
                     writer.Write(adjustedTempo);
                     writer.Write(duration);
                     writer.Write(phoneme ?? string.Empty);
-                    writer.Write(blendPhoneme ?? string.Empty);
-                    writer.Write(blendWeight);
                     writer.Write(tone);
 
                     writer.Write(resampler ?? string.Empty);
@@ -209,7 +163,8 @@ namespace OpenUtau.Core.Render {
                         writer.Write(point.X);
                         writer.Write(point.Y);
                     }
-                    return XXH64.DigestOf(stream.ToArray());
+                    writer.Flush();
+                    return stream.Digest();
                 }
             }
         }
@@ -223,16 +178,6 @@ namespace OpenUtau.Core.Render {
         public readonly int duration;
         public readonly int end;
         public readonly int leading;
-        /// <summary>
-        /// Ticks before <see cref="position"/> covered by <see cref="pitches"/>[0].
-        /// Usually <see cref="leading"/>; DiffSinger may be larger to include head SP.
-        /// </summary>
-        public readonly int pitchLeading;
-        /// <summary>
-        /// Ticks after <see cref="end"/> covered by <see cref="pitches"/>.
-        /// DiffSinger tail SP; 0 for other renderers.
-        /// </summary>
-        public readonly int pitchTrailing;
 
         public readonly double positionMs;
         public readonly double durationMs;
@@ -241,36 +186,14 @@ namespace OpenUtau.Core.Render {
 
         public readonly RenderNote[] notes;
         public RenderPhone[] phones { get; private set; }
-        /// <summary>
-        /// Merge-gap bridge phoneme between phones[i] and phones[i+1] when they
-        /// do not touch ("SP" or "AP"); null when there is no gap.
-        /// </summary>
-        public readonly string?[] interPhoneGapPhonemes;
-
-        /// <summary>Smart merge: last phone of previous sub-phrase (capped), or null.</summary>
-        public readonly SmartMergeContextPhone? smartLeadingContext;
-        /// <summary>Smart merge: first phone of next sub-phrase (capped), or null.</summary>
-        public readonly SmartMergeContextPhone? smartTrailingContext;
-        /// <summary>Smart merge: this sub-phrase shares a seam SP/AP with the previous one.</summary>
-        public readonly bool smartLeadingSeam;
-        /// <summary>Smart merge: this sub-phrase shares a seam SP/AP with the next one.</summary>
-        public readonly bool smartTrailingSeam;
-        /// <summary>"SP" or "AP" on the leading seam (when <see cref="smartLeadingSeam"/>).</summary>
-        public readonly string smartLeadingSeamPhoneme;
-        /// <summary>"SP" or "AP" on the trailing seam (when <see cref="smartTrailingSeam"/>).</summary>
-        public readonly string smartTrailingSeamPhoneme;
 
         public readonly float[] pitches;
-        public readonly float[] pitchesBeforeBend;
         public readonly float[] pitchesBeforeDeviation;
         public readonly float[] dynamics;
         public readonly float[] gender;
         public readonly float[] breathiness;
         public readonly float[] toneShift;
-        public readonly float[] vocoderPitch;
-        public readonly float[] acousticF0Zero;
         public readonly float[] tension;
-        public readonly float[] mouthOpening;
         public readonly float[] voicing;
         public readonly float[] xsy;
         public readonly Tuple<string, float[]>[] curves;//custom curves defined by renderer
@@ -286,36 +209,19 @@ namespace OpenUtau.Core.Render {
         public readonly string wavtool;
 
         /// <summary>
-        /// Precomputed phrase audio layout in absolute project milliseconds,
-        /// including the leading pre-utter and the release tail, matching the
-        /// slot layout used by the mix.
+        /// The [startMs, endMs) range (absolute ms) of the rendered phrase
+        /// audio, including the leading pre-utter and the release tail,
+        /// matching the slot layout used by the mix.
         /// </summary>
         public readonly PhraseLayout Layout;
 
-        private readonly object cacheFilesLock = new object();
         private List<string> cacheFiles = new List<string>();
 
         /// <summary>
         /// The heavy phrase build over an immutable snapshot; pure over the
         /// snapshot, safe off the UI thread.
         /// </summary>
-        internal RenderPhrase(
-                Pipeline.PhraseSource source,
-                Pipeline.PhonemeSource[] phonemes,
-                int phraseStart,
-                int phraseEnd,
-                SmartMergeContextPhone? leadingContext = null,
-                SmartMergeContextPhone? trailingContext = null,
-                bool leadingSeam = false,
-                bool trailingSeam = false,
-                string leadingSeamPhoneme = "SP",
-                string trailingSeamPhoneme = "SP") {
-            smartLeadingContext = leadingContext;
-            smartTrailingContext = trailingContext;
-            smartLeadingSeam = leadingSeam;
-            smartTrailingSeam = trailingSeam;
-            smartLeadingSeamPhoneme = string.IsNullOrEmpty(leadingSeamPhoneme) ? "SP" : leadingSeamPhoneme;
-            smartTrailingSeamPhoneme = string.IsNullOrEmpty(trailingSeamPhoneme) ? "SP" : trailingSeamPhoneme;
+        internal RenderPhrase(Pipeline.PhraseSource source, Pipeline.PhonemeSource[] phonemes, int phraseStart, int phraseEnd) {
             var phrasePhonemes = phonemes
                 .Skip(phraseStart)
                 .Take(phraseEnd - phraseStart)
@@ -346,12 +252,6 @@ namespace OpenUtau.Core.Render {
             phones = phrasePhonemes
                 .Select(p => new RenderPhone(source, p, position))
                 .ToArray();
-            interPhoneGapPhonemes = new string?[Math.Max(0, phrasePhonemes.Count - 1)];
-            for (int gi = 1; gi < phrasePhonemes.Count; gi++) {
-                if (phrasePhonemes[gi].Position > phrasePhonemes[gi - 1].End) {
-                    interPhoneGapPhonemes[gi - 1] = source.GetMergeGapPhoneme(phrasePhonemes[gi - 1].End);
-                }
-            }
 
             leading = phones.First().leading;
 
@@ -360,40 +260,9 @@ namespace OpenUtau.Core.Render {
             durationMs = endMs - positionMs;
             leadingMs = phones.First().leadingMs;
 
-            // DiffSinger model pads head/tail SP around the phones; extend the
-            // pitch grid so piano-roll final pitch (and PITD) cover that padding.
-            // Smart-merge seams also extend across the full shared SP/AP so the
-            // curve between sub-phrases stays continuous.
-            pitchLeading = leading;
-            pitchTrailing = 0;
-            if (singer is DiffSingerSinger dsSinger) {
-                double frameMs = dsSinger.dsConfig.frameMs();
-                float headMs = DiffSingerUtils.GetHeadMs(frameMs);
-                float tailMs = DiffSingerUtils.GetTailMs(frameMs);
-                int headStartAbs = timeAxis.MsPosToTickPos(positionMs - headMs);
-                int tailEndAbs = timeAxis.MsPosToTickPos(endMs + tailMs);
-                pitchLeading = Math.Max(leading, position - headStartAbs);
-                pitchTrailing = Math.Max(0, tailEndAbs - end);
-                if (smartLeadingSeam && smartLeadingContext is { } leadCtx) {
-                    int seamStartAbs = timeAxis.MsPosToTickPos(leadCtx.EndMs);
-                    pitchLeading = Math.Max(pitchLeading, position - seamStartAbs);
-                    // Cover back to the previous note end for note-to-note portamento.
-                    int partRelStart = position - source.PartPosition;
-                    pitchLeading = Math.Max(pitchLeading, partRelStart - leadCtx.NeighborNotePosition);
-                }
-                if (smartTrailingSeam && smartTrailingContext is { } trailCtx) {
-                    int seamEndAbs = timeAxis.MsPosToTickPos(trailCtx.PositionMs);
-                    pitchTrailing = Math.Max(pitchTrailing, seamEndAbs - end);
-                    // Cover forward to the next note start for note-to-note portamento.
-                    int partRelEnd = end - source.PartPosition;
-                    pitchTrailing = Math.Max(pitchTrailing, trailCtx.NeighborNotePosition - partRelEnd);
-                }
-            }
-
             const int pitchInterval = 5;
-            int pitchStart = position - source.PartPosition - pitchLeading;
-            int pitchEnd = end - source.PartPosition + pitchTrailing;
-            pitches = new float[(pitchEnd - pitchStart) / pitchInterval + 1];
+            int pitchStart = position - source.PartPosition - leading;
+            pitches = new float[(end - source.PartPosition - pitchStart) / pitchInterval + 1];
             int index = 0;
             // Create flat pitches
             foreach (int noteIdx in uNotes) {
@@ -411,10 +280,10 @@ namespace OpenUtau.Core.Render {
             // The note pitch as steps, before vibrato and bends: for expression graphs to tell vibrato from pitch
             // bends, and where rendered pitch falls back to.
             float[]? pitchesBeforeVibrato = source.ExpressionGraph != null ? pitches.ToArray() : null;
-            // Vibrato (skip notes bound to VPIT — those modulate vocoderPitch later)
+            // Vibrato
             foreach (int noteIdx in uNotes) {
                 var note = notesOf[noteIdx];
-                if (note.Vibrato.Length <= 0 || note.VibratoToVpit) {
+                if (note.Vibrato.Length <= 0) {
                     continue;
                 }
                 int startIndex = Math.Max(0, (int)Math.Ceiling((float)(note.Position - pitchStart) / pitchInterval));
@@ -427,15 +296,6 @@ namespace OpenUtau.Core.Render {
                     pitches[i] = point.Y * 100;
                 }
             }
-            // Smooth merged-phrase rests from the previous note end to the next
-            // note start (default portamento shape over the whole gap).
-            ApplyInPhraseGapPortamento(pitches, uNotes, notesOf, pitchStart, pitchInterval);
-            ApplySmartSeamPortamento(
-                pitches, uNotes, notesOf, pitchStart, pitchInterval, timeAxis, source.PartPosition,
-                smartLeadingContext, smartTrailingContext, smartLeadingSeam, smartTrailingSeam);
-            // Snapshot for DiffSinger "acoustic flat pitch": notes + vibrato + gap
-            // glide (before pitch points / PITD). Vocoder still uses full pitches.
-            pitchesBeforeBend = pitches.ToArray();
             float[]? vibratoPitches = source.ExpressionGraph != null ? pitches.ToArray() : null;
             // Pitch points
             foreach (int noteIdx in uNotes) {
@@ -453,10 +313,7 @@ namespace OpenUtau.Core.Render {
                     pitchPoints.Add(new PitchPoint(note.Position, note.AdjustedTone * 100, PitchPointShape.io, true));
                     pitchPoints.Add(new PitchPoint(note.End, note.AdjustedTone * 100, PitchPointShape.io, true));
                 }
-                // Smart-merge leading seam: do not stretch pitch points back into the
-                // shared SP/AP — that would flatten note-to-note portamento.
-                bool protectLeadingSeam = smartLeadingSeam && noteIdx == uNotes.First();
-                if (noteIdx == uNotes.First() && pitchPoints[0].X > pitchStart && !protectLeadingSeam) {
+                if (noteIdx == uNotes.First() && pitchPoints[0].X > pitchStart) {
                     pitchPoints.Insert(0, new PitchPoint(pitchStart, pitchPoints[0].Y, PitchPointShape.io, true));
                 } else if (pitchPoints[0].X > note.Position) {
                     pitchPoints.Insert(0, new PitchPoint(note.Position, pitchPoints[0].Y, PitchPointShape.io, true));
@@ -464,20 +321,7 @@ namespace OpenUtau.Core.Render {
                 if (pitchPoints.Last().X < note.End) {
                     pitchPoints.Add(new PitchPoint(note.End, pitchPoints.Last().Y, PitchPointShape.io, true));
                 }
-                // Default portamento starts ~40ms before the note. On short merged
-                // rests that overlaps the gap and would flatten our full-gap glide.
-                int pitchWriteMinX = pitchStart;
-                int uPos = uNotes.IndexOf(noteIdx);
-                if (uPos > 0 && notesOf[uNotes[uPos - 1]].End < note.Position) {
-                    pitchWriteMinX = note.Position;
-                }
-                if (protectLeadingSeam) {
-                    pitchWriteMinX = Math.Max(pitchWriteMinX, note.Position);
-                }
                 index = Math.Max(0, (int)((pitchPoints[0].X - pitchStart) / pitchInterval));
-                if (pitchWriteMinX > pitchStart) {
-                    index = Math.Max(index, Math.Max(0, (int)((pitchWriteMinX - pitchStart) / pitchInterval)));
-                }
 
                 for (int i = 0; i < pitchPoints.Count - 1; i++) {
                     PitchPoint point_1 = i == 0 ? pitchPoints[i] : pitchPoints[i - 1];
@@ -493,37 +337,27 @@ namespace OpenUtau.Core.Render {
                             point1.X, point1.Y,
                             point2.X, point2.Y);
                         while (x < point1.X && index < pitches.Length) {
-                            if (x >= pitchWriteMinX) {
-                                float pitch = (float)curve.GetY(x);
-                                float basePitch = note.Prev != -1 && x < notesOf[note.Prev].End
-                                    ? notesOf[note.Prev].AdjustedTone * 100
-                                    : note.AdjustedTone * 100;
-                                pitches[index] += pitch - basePitch;
-                            }
+                            float pitch = (float)curve.GetY(x);
+                            float basePitch = note.Prev != -1 && x < notesOf[note.Prev].End
+                                ? notesOf[note.Prev].AdjustedTone * 100
+                                : note.AdjustedTone * 100;
+                            pitches[index] += pitch - basePitch;
                             index++;
                             x += pitchInterval;
                         }
                     } else {
                         while (x < point1.X && index < pitches.Length) {
-                            if (x >= pitchWriteMinX) {
-                                float pitch = (float)MusicMath.InterpolateShape(point0.X, point1.X, point0.Y, point1.Y, x, point0.shape);
-                                float basePitch = note.Prev != -1 && x < notesOf[note.Prev].End
-                                    ? notesOf[note.Prev].AdjustedTone * 100
-                                    : note.AdjustedTone * 100;
-                                pitches[index] += pitch - basePitch;
-                            }
+                            float pitch = (float)MusicMath.InterpolateShape(point0.X, point1.X, point0.Y, point1.Y, x, point0.shape);
+                            float basePitch = note.Prev != -1 && x < notesOf[note.Prev].End
+                                ? notesOf[note.Prev].AdjustedTone * 100
+                                : note.AdjustedTone * 100;
+                            pitches[index] += pitch - basePitch;
                             index++;
                             x += pitchInterval;
                         }
                     }
                 }
             }
-            // Restore full-gap glide after pitch points (short gaps were inside the
-            // next note's default -40ms portamento window).
-            ApplyInPhraseGapPortamento(pitches, uNotes, notesOf, pitchStart, pitchInterval);
-            ApplySmartSeamPortamento(
-                pitches, uNotes, notesOf, pitchStart, pitchInterval, timeAxis, source.PartPosition,
-                smartLeadingContext, smartTrailingContext, smartLeadingSeam, smartTrailingSeam);
             // Notes, pitch bends and vibrato, for expression graphs.
             float[]? parametricPitches = source.ExpressionGraph != null ? pitches.ToArray() : null;
             // Mod plus
@@ -636,11 +470,9 @@ namespace OpenUtau.Core.Render {
 
             var curves = new List<Tuple<string, float[]>>();
 
-            for (int d = 0; d < source.CurveDescriptors.Length; ++d) {
-                var descriptor = source.CurveDescriptors[d];
+            foreach (var descriptor in source.CurveDescriptors) {
                 var curve = source.Curves.FirstOrDefault(c => c.Abbr == descriptor.abbr)
-                    ?? Pipeline.CurveSource.Empty(
-                        descriptor.abbr, source.CurveDescriptorDefaults[d], (float)descriptor.min);
+                    ?? Pipeline.CurveSource.Empty(descriptor.abbr, (int)descriptor.defaultValue, (float)descriptor.min);
                 Func<float, Pipeline.CurveSource, float> convert = ((x, _) => x);
                 if (curve.Abbr == Format.Ustx.DYN) {
                     convert = ((x, c) => x == c.Min ? 0 : (float)MusicMath.DecibelToLinear(x * 0.1));
@@ -664,11 +496,8 @@ namespace OpenUtau.Core.Render {
                     case Format.Ustx.PITD: break;
                     case Format.Ustx.DYN : dynamics = curveSampled; break;
                     case Format.Ustx.SHFC: toneShift = curveSampled; break;
-                    case DiffSinger.DiffSingerUtils.VPIT: vocoderPitch = curveSampled; break;
-                    case DiffSinger.DiffSingerUtils.AF0Z: acousticF0Zero = curveSampled; break;
                     case Format.Ustx.GENC: gender = curveSampled; break;
                     case Format.Ustx.TENC: tension = curveSampled; break;
-                    case Format.Ustx.OPEC: mouthOpening = curveSampled; break;
                     case Format.Ustx.BREC: breathiness = curveSampled; break;
                     case Format.Ustx.VOIC: voicing = curveSampled; break;
                     case Format.Ustx.XSY:
@@ -686,24 +515,6 @@ namespace OpenUtau.Core.Render {
                         break;
                 }
             }
-            // Vibrato bound to VPIT: add cents onto vocoder pitch (acoustic stays flat).
-            foreach (int noteIdx in uNotes) {
-                var note = notesOf[noteIdx];
-                if (!note.VibratoToVpit || note.Vibrato.Length <= 0 || note.DurationMs <= 0) {
-                    continue;
-                }
-                if (vocoderPitch == null) {
-                    vocoderPitch = new float[pitches.Length];
-                }
-                int startIndex = Math.Max(0, (int)Math.Ceiling((float)(note.Position - pitchStart) / pitchInterval));
-                int endIndex = Math.Min(pitches.Length, (note.End - pitchStart) / pitchInterval);
-                float nPeriod = (float)(note.Vibrato.Period / note.DurationMs);
-                for (int i = startIndex; i < endIndex; ++i) {
-                    float nPos = (float)(pitchStart + i * pitchInterval - note.Position) / note.Duration;
-                    var point = note.Vibrato.Evaluate(nPos, nPeriod, note);
-                    vocoderPitch[i] += point.Y * 100 - note.AdjustedTone * 100;
-                }
-            }
             // Linking vibrato and volume
             // int dynamicsInterval = 5;
             foreach (int noteIdx in uNotes) {
@@ -712,7 +523,7 @@ namespace OpenUtau.Core.Render {
                     continue;
                 }
                 if (dynamics == null) {
-                    dynamics = new float[pitches.Length];
+                    dynamics = new float[(end - source.PartPosition - pitchStart) / pitchInterval + 1];
                 }
                 int startIndex = Math.Max(0, (int)Math.Ceiling((float)(note.Position - pitchStart) / pitchInterval));
                 int endIndex = Math.Min(pitches.Length, (note.End - pitchStart) / pitchInterval);
@@ -748,148 +559,33 @@ namespace OpenUtau.Core.Render {
             return result;
         }
 
-        /// <summary>
-        /// Note-to-note portamento across a Smart-merge seam — same span/shape as
-        /// <see cref="ApplyInPhraseGapPortamento"/> (prev note end → next note start).
-        /// </summary>
-        static void ApplySmartSeamPortamento(
-                float[] pitches,
-                List<int> uNotes,
-                Pipeline.NoteSource[] notesOf,
-                int pitchStart,
-                int pitchInterval,
-                TimeAxis timeAxis,
-                int partPosition,
-                SmartMergeContextPhone? leadingContext,
-                SmartMergeContextPhone? trailingContext,
-                bool leadingSeam,
-                bool trailingSeam) {
-            if (pitches.Length == 0 || uNotes.Count == 0) {
-                return;
-            }
-            var shape = NotePresets.Default.DefaultPitchShape;
-            void WriteGlide(int glideStartTick, int glideEndTick, float y0, float y1) {
-                if (glideEndTick <= glideStartTick) {
-                    return;
-                }
-                int iStart = Math.Max(0, (int)Math.Ceiling((double)(glideStartTick - pitchStart) / pitchInterval));
-                int iEnd = Math.Min(pitches.Length, (int)Math.Ceiling((double)(glideEndTick - pitchStart) / pitchInterval));
-                for (int i = iStart; i < iEnd; i++) {
-                    int x = pitchStart + i * pitchInterval;
-                    pitches[i] = (float)MusicMath.InterpolateShape(glideStartTick, glideEndTick, y0, y1, x, shape);
-                }
-            }
-            if (trailingSeam && trailingContext is { } trail) {
-                var last = notesOf[uNotes[^1]];
-                // Target the next musical note start — not the next phone / fade end.
-                WriteGlide(
-                    last.End, trail.NeighborNotePosition,
-                    last.AdjustedTone * 100, trail.NeighborNoteTone * 100f);
-            }
-            if (leadingSeam && leadingContext is { } lead) {
-                var first = notesOf[uNotes[0]];
-                WriteGlide(
-                    lead.NeighborNotePosition, first.Position,
-                    lead.NeighborNoteTone * 100f, first.AdjustedTone * 100);
-            }
-        }
-
-        /// <summary>
-        /// Across rests inside one phrase (merged phrases), glide from the previous
-        /// note's end to the next note's start with the default portamento shape.
-        /// </summary>
-        static void ApplyInPhraseGapPortamento(
-                float[] pitches,
-                List<int> uNotes,
-                Pipeline.NoteSource[] notesOf,
-                int pitchStart,
-                int pitchInterval) {
-            if (pitches.Length == 0 || uNotes.Count < 2) {
-                return;
-            }
-            var shape = NotePresets.Default.DefaultPitchShape;
-            for (int n = 1; n < uNotes.Count; n++) {
-                var prev = notesOf[uNotes[n - 1]];
-                var next = notesOf[uNotes[n]];
-                if (prev.End >= next.Position) {
-                    continue;
-                }
-                int glideStart = prev.End;
-                int glideEnd = next.Position;
-                float y0 = prev.AdjustedTone * 100;
-                float y1 = next.AdjustedTone * 100;
-                int iStart = Math.Max(0, (int)Math.Ceiling((double)(glideStart - pitchStart) / pitchInterval));
-                int iEnd = Math.Min(pitches.Length, (int)Math.Ceiling((double)(glideEnd - pitchStart) / pitchInterval));
-                for (int i = iStart; i < iEnd; i++) {
-                    int x = pitchStart + i * pitchInterval;
-                    pitches[i] = (float)MusicMath.InterpolateShape(glideStart, glideEnd, y0, y1, x, shape);
-                }
-            }
-        }
-
         private ulong Hash(bool postEffect) {
-            using (var stream = new MemoryStream()) {
+            // LEO 0.3.83: hashed as written (same bytes, same value as before), no MemoryStream
+            // that grows with every pitch and curve value.
+            using (var stream = new Util.XxHashStream()) {
                 using (var writer = new BinaryWriter(stream)) {
-                    writer.Write(singer?.Id ?? string.Empty);
+                    writer.Write(singer.Id);
                     writer.Write(renderer?.ToString() ?? "");
                     writer.Write(wavtool ?? "");
                     writer.Write(timeAxis.Timestamp);
                     foreach (var phone in phones) {
                         writer.Write(phone.hash);
                     }
-                    if (interPhoneGapPhonemes != null) {
-                        foreach (var gapPh in interPhoneGapPhonemes) {
-                            writer.Write(gapPh ?? string.Empty);
-                        }
-                    }
-                    writer.Write(smartLeadingSeam);
-                    writer.Write(smartTrailingSeam);
-                    writer.Write(smartLeadingSeamPhoneme ?? "SP");
-                    writer.Write(smartTrailingSeamPhoneme ?? "SP");
-                    if (smartLeadingContext is { } leadCtx) {
-                        writer.Write(leadCtx.Phoneme ?? string.Empty);
-                        writer.Write(leadCtx.DurationMs);
-                        writer.Write(leadCtx.Tone);
-                        writer.Write(leadCtx.NeighborNotePosition);
-                        writer.Write(leadCtx.NeighborNoteTone);
-                    } else {
-                        writer.Write(string.Empty);
-                        writer.Write(0.0);
-                        writer.Write(0);
-                        writer.Write(0);
-                        writer.Write(0f);
-                    }
-                    if (smartTrailingContext is { } trailCtx) {
-                        writer.Write(trailCtx.Phoneme ?? string.Empty);
-                        writer.Write(trailCtx.DurationMs);
-                        writer.Write(trailCtx.Tone);
-                        writer.Write(trailCtx.NeighborNotePosition);
-                        writer.Write(trailCtx.NeighborNoteTone);
-                    } else {
-                        writer.Write(string.Empty);
-                        writer.Write(0.0);
-                        writer.Write(0);
-                        writer.Write(0);
-                        writer.Write(0f);
-                    }
                     if (postEffect) {
-                        foreach (var array in new float[][] { pitches, dynamics, gender, breathiness, toneShift, vocoderPitch, acousticF0Zero, tension, mouthOpening, voicing, xsy }) {
+                        foreach (var array in new float[][] { pitches, dynamics, gender, breathiness, toneShift, tension, voicing, xsy }) {
                             if (array == null) {
                                 writer.Write("null");
                             } else {
-                                foreach (var v in array) {
-                                    writer.Write(v);
-                                }
+                                writer.WriteValues(array);
                             }
                         }
                         foreach(var curve in curves) {
                             writer.Write(curve.Item1);
-                            foreach(var v in curve.Item2) {
-                                writer.Write(v);
-                            }
+                            writer.WriteValues(curve.Item2);
                         }
                     }
-                    return XXH64.DigestOf(stream.ToArray());
+                    writer.Flush();
+                    return stream.Digest();
                 }
             }
         }
@@ -927,20 +623,13 @@ namespace OpenUtau.Core.Render {
         public void AddCacheFile(string file) {
             if (string.IsNullOrWhiteSpace(file)) return;
             var filename = Path.GetFileNameWithoutExtension(file);
-            lock (cacheFilesLock) {
-                if (!cacheFiles.Contains(filename)) {
-                    cacheFiles.Add(filename);
-                }
+            if (!cacheFiles.Contains(filename)) {
+                cacheFiles.Add(filename);
             }
         }
 
         public void DeleteCacheFiles() {
-            string[] filenames;
-            lock (cacheFilesLock) {
-                filenames = cacheFiles.ToArray();
-                cacheFiles.Clear();
-            }
-            foreach (var filename in filenames) {
+            foreach (var filename in cacheFiles) {
                 var files = Directory.EnumerateFiles(PathManager.Inst.CachePath, $"{filename}*");
                 foreach (var file in files) {
                     try {
@@ -950,6 +639,7 @@ namespace OpenUtau.Core.Render {
                     }
                 }
             }
+            cacheFiles.Clear();
 
             if (singer is ClassicSinger cSinger && cSinger.Frqs != null) {
                 foreach (var oto in phones.Select(p => p.oto).Distinct()) {

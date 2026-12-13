@@ -1,4 +1,4 @@
-using OpenUtau.Core;
+﻿using OpenUtau.Core;
 using Xunit;
 
 namespace OpenUtau.Classic {
@@ -101,6 +101,20 @@ subbanks:
             var yaml2 = Yaml.DefaultSerializer.Serialize(config);
 
             Assert.Equal(yaml, yaml2);
+        }
+
+        [Fact]
+        public void SearchTermsTest() {
+            var config = Yaml.DefaultDeserializer.Deserialize<VoicebankConfig>(@"
+name: 重音テト
+search_terms:
+- kasane
+- teto
+- ' '
+");
+            var bank = new Voicebank();
+            VoicebankLoader.ApplyConfig(bank, config);
+            Assert.Equal(new[] { "kasane", "teto" }, bank.SearchTerms);
         }
     }
 }

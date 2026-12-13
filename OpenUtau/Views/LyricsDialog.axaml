@@ -3,6 +3,8 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:c="using:OpenUtau.App.Controls"
+        xmlns:vm="using:OpenUtau.App.ViewModels"
+        x:DataType="vm:LyricsViewModel"
         mc:Ignorable="d" MinWidth="400" MinHeight="200" Width="600" Height="300"
         x:Class="OpenUtau.App.Views.LyricsDialog" WindowStartupLocation="CenterOwner"
         Icon="/Assets/open-utau.ico"
@@ -67,7 +69,7 @@
     <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
       <Button Content="{DynamicResource button.reset}" Margin="0" Command="{Binding Reset}"/>
       <Button Content="{DynamicResource button.cancel}" Margin="0" Click="OnCancel"/>
-      <Button Content="{DynamicResource button.apply}" Margin="0" Classes="dialogPrimary" Click="OnFinish"/>
+      <Button Content="{DynamicResource button.apply}" Margin="0" Click="OnFinish"/>
     </StackPanel>
   </Grid>
 </Window>

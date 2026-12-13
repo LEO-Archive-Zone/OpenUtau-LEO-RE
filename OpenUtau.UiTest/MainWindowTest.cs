@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,8 @@ using OpenUtau.App.ViewModels;
 using OpenUtau.App.Views;
 using OpenUtau.Classic;
 using OpenUtau.Core;
+using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using Xunit;
 
 namespace OpenUtau.UiTest {
@@ -56,7 +59,7 @@ namespace OpenUtau.UiTest {
                 } finally {
                     HeadlessUi.Flush();
                     HeadlessUi.SaveScreenshot(window, name);
-                    window.Close();
+                    HeadlessUi.CloseMainWindow(window);
                 }
             });
         }
@@ -118,6 +121,74 @@ namespace OpenUtau.UiTest {
                 AssertHasSize(window.FindControl<Control>("partsCanvas"));
                 AssertRendered(window);
             });
+        }
+
+        class FakeSinger : USinger {
+            readonly string name;
+            public FakeSinger(string name) {
+                this.name = name;
+                found = true;
+            }
+            public override string Id => name;
+            public override string Name => name;
+            public override USingerType SingerType => USingerType.Classic;
+            public override IList<string> SearchTerms { get; } = new List<string>();
+        }
+
+        // Adds singers that aren't loadable, so the test must not select them.
+        static void WithFakeSingers(int count, IEnumerable<int> favorites, IEnumerable<int> recents, Action<List<FakeSinger>> test) {
+            var singers = Enumerable.Range(0, count).Select(i => new FakeSinger($"Fake Singer {i:00}")).ToList();
+            var manager = SingerManager.Inst;
+            var prefs = Preferences.Default;
+            var (oldFavorites, oldRecents) = (prefs.FavoriteSingers, prefs.RecentSingers);
+            manager.SingerGroups.TryGetValue(USingerType.Classic, out var oldGroup);
+            try {
+                singers.ForEach(singer => manager.Singers[singer.Id] = singer);
+                manager.SingerGroups[USingerType.Classic] = (oldGroup ?? new List<USinger>()).Concat(singers).ToList();
+                prefs.FavoriteSingers = favorites.Select(i => singers[i].Id).ToList();
+                prefs.RecentSingers = recents.Select(i => singers[i].Id).ToList();
+                test(singers);
+            } finally {
+                singers.ForEach(singer => manager.Singers.Remove(singer.Id));
+                if (oldGroup == null) {
+                    manager.SingerGroups.Remove(USingerType.Classic);
+                } else {
+                    manager.SingerGroups[USingerType.Classic] = oldGroup;
+                }
+                (prefs.FavoriteSingers, prefs.RecentSingers) = (oldFavorites, oldRecents);
+            }
+        }
+
+        // 2.1.577: the singer picker is Lunai 15.11.26's (recent singers first, then alphabetical,
+        // with type chips), so this checks opening, focus and search rather than upstream's sections.
+        [Fact]
+        public void SingerFlyoutSearches() {
+            WithMainWindow(nameof(SingerFlyoutSearches), window => WithFakeSingers(11, new[] { 0, 1, 2 }, new[] { 5, 6, 7 }, singers => {
+                singers[4].SearchTerms.Add("kasane teto");
+                Click(window, FindButtonWithText(window, "welcome.new"));
+                var header = window.GetVisualDescendants().OfType<TrackHeader>().First();
+                Click(window, header.FindControl<Button>("SingerButton")!);
+
+                var flyout = window.GetVisualDescendants().OfType<SingerFlyout>().SingleOrDefault();
+                AssertHasSize(flyout);
+                var viewModel = Assert.IsType<SingerFlyoutViewModel>(flyout.DataContext);
+                var searchBox = flyout.FindControl<TextBox>("SearchBox");
+                Assert.NotNull(searchBox);
+                IEnumerable<USinger> Shown() => viewModel.Items.OfType<SingerTileViewModel>().Select(tile => tile.Singer);
+                Assert.Contains(singers[0], Shown());
+                // Typing searches right away.
+                Assert.Same(searchBox, window.FocusManager?.GetFocusedElement());
+                window.KeyTextInput("fake singer 1");
+                HeadlessUi.Flush();
+                Assert.Equal(new[] { singers[10] }, Shown());
+                // Search terms from the voicebank config find the singer.
+                viewModel.SearchText = "kasane";
+                HeadlessUi.Flush();
+                Assert.Equal(new[] { singers[4] }, Shown());
+                viewModel.SearchText = "no such singer";
+                HeadlessUi.Flush();
+                Assert.Empty(Shown());
+            }));
         }
     }
 }

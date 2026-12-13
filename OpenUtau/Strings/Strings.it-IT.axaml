@@ -4,18 +4,18 @@
                     xmlns:system="clr-namespace:System;assembly=mscorlib"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!--<system:String x:Key="button.apply">Apply</system:String>-->
+  <system:String x:Key="button.apply">Applica</system:String>
   <!--<system:String x:Key="button.cancel">Cancel</system:String>-->
   <!--<system:String x:Key="button.no">No</system:String>-->
   <!--<system:String x:Key="button.off">Off</system:String>-->
   <!--<system:String x:Key="button.ok">Ok</system:String>-->
   <!--<system:String x:Key="button.on">On</system:String>-->
-  <!--<system:String x:Key="button.open">Open</system:String>-->
-  <!--<system:String x:Key="button.remove">Remove</system:String>-->
+  <system:String x:Key="button.open">Apri</system:String>
+  <system:String x:Key="button.remove">Rimuovi</system:String>
   <!--<system:String x:Key="button.reset">Reset</system:String>-->
-  <!--<system:String x:Key="button.save">Save</system:String>-->
-  <!--<system:String x:Key="button.select">Select</system:String>-->
-  <!--<system:String x:Key="button.yes">Yes</system:String>-->
+  <system:String x:Key="button.save">Salva</system:String>
+  <system:String x:Key="button.select">Seleziona</system:String>
+  <system:String x:Key="button.yes">Sì</system:String>
 
   <system:String x:Key="command.batch.lyric">Modifica testo in blocco</system:String>
   <system:String x:Key="command.batch.note">Modifica note in blocco</system:String>
@@ -200,6 +200,9 @@ Vuoi continuare dividendo nella posizione più vicina dopo la testina corrente s
   <system:String x:Key="errors.install.cpp">Prova a installare l'ultimo Visual C++ Redistributable. https://learn.microsoft.com/en-US/cpp/windows/latest-supported-vc-redist?view=msvc-170</system:String>
   <system:String x:Key="errors.lyrics.regex">Carattere non consentito nell'espressione regolare</system:String>
   <system:String x:Key="errors.lyrics.regexpreview">- errore espressione regolare -</system:String>
+  <!--<system:String x:Key="errors.failed.prerender">Failed to render in the background.</system:String>-->
+  <!--<system:String x:Key="errors.resampler.failed.message">Resampler failed to create output file(s). Resampler errors like this are often caused by oto.ini configuration issues. Consider generating a singer error report to check for such issues.</system:String>-->
+  <!--<system:String x:Key="errors.toast.details">(Click here for details)</system:String>-->
 
   <system:String x:Key="exesetup.installing">Installazione di "{0}"...</system:String>
   <system:String x:Key="exesetup.linux">Per usare resampler exe o wavtool su Linux:
@@ -322,6 +325,7 @@ Vuoi continuare dividendo nella posizione più vicina dopo la testina corrente s
   <system:String x:Key="menu.tools">Strumenti</system:String>
   <system:String x:Key="menu.tools.clearcache">Svuota Cache</system:String>
   <system:String x:Key="menu.tools.debugwindow">Finestra di Debug</system:String>
+  <!--<system:String x:Key="menu.tools.dependency.install">Install Dependency (.oudep)...</system:String>-->
   <system:String x:Key="menu.tools.fullscreen">Schermo intero</system:String>
   <system:String x:Key="menu.tools.layout">Disposizione</system:String>
   <system:String x:Key="menu.tools.layout.hsplit11">Orizzontale 1:1</system:String>
@@ -351,16 +355,16 @@ Sintassi: prefisso,suffisso</system:String>
   <system:String x:Key="mergevoicebank.setvoicecolor">Imposta nuovi nomi per i colori voce (mostrati nell'espressione CLR).</system:String>
   <system:String x:Key="mergevoicebank.title">Unisci voicebank</system:String>
 
-  <!--<system:String x:Key="mixfx.applyonexport">Apply when exporting mixdown</system:String>-->
+  <system:String x:Key="mixfx.applyonexport">Applica quando esporti il mixdown</system:String>
   <!--<system:String x:Key="mixfx.caption">Track Polish</system:String>-->
-  <!--<system:String x:Key="mixfx.enabled">Enable on this track</system:String>-->
-  <!--<system:String x:Key="mixfx.library">Library</system:String>-->
-  <!--<system:String x:Key="mixfx.library.default">Default</system:String>-->
-  <!--<system:String x:Key="mixfx.library.delete">Delete</system:String>-->
+  <system:String x:Key="mixfx.enabled">Abilita su questa traccia</system:String>
+  <system:String x:Key="mixfx.library">Libreria</system:String>
+  <system:String x:Key="mixfx.library.default">Predefinito</system:String>
+  <system:String x:Key="mixfx.library.delete">Elimina</system:String>
   <!--<system:String x:Key="mixfx.library.placeholder">Select a saved preset...</system:String>-->
-  <!--<system:String x:Key="mixfx.library.save">Save...</system:String>-->
+  <system:String x:Key="mixfx.library.save">Salva...</system:String>
   <!--<system:String x:Key="mixfx.preset">Preset</system:String>-->
-  <!--<system:String x:Key="mixfx.recommended">Apply Default Settings</system:String>-->
+  <system:String x:Key="mixfx.recommended">Applica le impostazioni predefinite</system:String>
   <!--<system:String x:Key="mixfx.recommended.tip">Vocal Air + Gentle compression + Small Room</system:String>-->
 
   <system:String x:Key="notedefaults.lyric">Testo</system:String>
@@ -449,6 +453,7 @@ Attenzione: questa opzione rimuove tutti i preset salvati.</system:String>
   <system:String x:Key="packages.unknownversion">versione sconosciuta</system:String>
   <system:String x:Key="packages.update">Aggiorna</system:String>
 
+  <!--<system:String x:Key="phoneme.show.error">Alt + Click to view the full error</system:String>-->
   <system:String x:Key="phoneticassistant.caption">Assistente fonetico</system:String>
   <system:String x:Key="phoneticassistant.copy">Copia</system:String>
 
@@ -457,6 +462,7 @@ Attenzione: questa opzione rimuove tutti i preset salvati.</system:String>
   <system:String x:Key="pianoroll.menu.batch.running">Modifica in blocco in esecuzione</system:String>
   <system:String x:Key="pianoroll.menu.external">Esterno</system:String>
   <system:String x:Key="pianoroll.menu.lyrics">Testo</system:String>
+  <!--<system:String x:Key="pianoroll.menu.lyrics.addphonetichints">Add Phonetic Hint</system:String>-->
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplus">Sostituisci "-" con "+"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.dashtoplustilda">Sostituisci "-" con "+~"</system:String>
   <system:String x:Key="pianoroll.menu.lyrics.edit">Modifica Testo</system:String>
@@ -509,8 +515,8 @@ Attenzione: questa opzione rimuove tutti i preset salvati.</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.all">Seleziona tutto</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.close">Chiudi</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.next">Avanti</system:String>
-  <!--<system:String x:Key="pianoroll.menu.searchnote.note">Note</system:String>-->
-  <!--<system:String x:Key="pianoroll.menu.searchnote.prev">Prev</system:String>-->
+  <system:String x:Key="pianoroll.menu.searchnote.note">Nota</system:String>
+  <system:String x:Key="pianoroll.menu.searchnote.prev">Prec.</system:String>
   <system:String x:Key="pianoroll.menu.searchnote.searchalias">Cerca alias</system:String>
   <!--<system:String x:Key="pianoroll.menu.view.pianoroll">Piano Roll</system:String>-->
   <system:String x:Key="pianoroll.menu.view.pianoroll.detach">Sgancia</system:String>
@@ -518,6 +524,9 @@ Attenzione: questa opzione rimuove tutti i preset salvati.</system:String>
   <system:String x:Key="pianoroll.snapdiv">Divisione snap</system:String>
   <system:String x:Key="pianoroll.toggle.expressions">Visualizza espressioni (L)</system:String>
   <system:String x:Key="pianoroll.toggle.finalpitch">Mostra il Pitch Bend Finale Renderizzato (R)</system:String>
+  <!--<system:String x:Key="pianoroll.toggle.hidepianoroll">Hide Piano Roll</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.fast">Live Pitch (Fast): auto-regenerate DiffSinger pitch after edits (fastest)</system:String>-->
+  <!--<system:String x:Key="pianoroll.toggle.livepitch.normal">Live Pitch (Normal): auto-regenerate DiffSinger pitch after edits</system:String>-->
   <system:String x:Key="pianoroll.toggle.noteparams">Mostra parametri delle note (\)</system:String>
   <!--<system:String x:Key="pianoroll.toggle.overwritepitch">Toggle Overwrite Pitch Mode</system:String>-->
   <system:String x:Key="pianoroll.toggle.phoneme">Mostra Fonemi (O)</system:String>
@@ -552,6 +561,10 @@ Tieni premuto Ctrl per selezionare</system:String>
     Left click to draw straight line
     Right click to reset
     Hold Ctrl to select</system:String>-->
+  <!--<system:String x:Key="pianoroll.tool.pitchpoint">Pitch Point Tool (5)
+    Left click to add point
+    Drag to move only the point
+    Hold Ctrl to select</system:String>-->
   <!--<system:String x:Key="pianoroll.tool.pitchscurve">Pitch S-Curve Tool (Shift + 3)
     Drag to draw S-curve, release to enter adjusting mode
     Move mouse to tune S-curve strength, click to apply
@@ -576,6 +589,7 @@ Tieni premuto Ctrl per selezionare</system:String>
   <system:String x:Key="prefs.advanced.resamplerlogging.warn">Memorizza l'output del resampler in un file log. Questa operazione può rallentare la UI e il resampler.</system:String>
   <system:String x:Key="prefs.advanced.stable">Stabile</system:String>
   <system:String x:Key="prefs.advanced.vlabelerpath">Percorso di vLabeler</system:String>
+  <!--<system:String x:Key="prefs.advanced.wayland">Use Wayland</system:String>-->
   <system:String x:Key="prefs.advanced.winepath">Percorso Wine (impostare per abilitare wine per compatibilità)</system:String>
   <system:String x:Key="prefs.appearance">Aspetto</system:String>
   <system:String x:Key="prefs.appearance.customtheme.create.empty">Il nome del tema non può essere vuoto.</system:String>
@@ -588,8 +602,12 @@ Tieni premuto Ctrl per selezionare</system:String>
   <system:String x:Key="prefs.appearance.degree.numbered">Numerico (1 2 3 4 5 6 7)</system:String>
   <!--<system:String x:Key="prefs.appearance.degree.off">Off</system:String>-->
   <system:String x:Key="prefs.appearance.degree.solfege">Solfeggio (do re mi fa sol la si)</system:String>
+  <!--<system:String x:Key="prefs.appearance.detachpianoroll">Show piano roll in separate window</system:String>-->
   <system:String x:Key="prefs.appearance.diffsingerlangcodehide">Nascondi prefisso lingua dall'editor fonemi</system:String>
   <system:String x:Key="prefs.appearance.lang">Lingua</system:String>
+  <!--<system:String x:Key="prefs.appearance.notehoverglow">Note hover glow</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotebounce">Bounce notes on playback</system:String>-->
+  <!--<system:String x:Key="prefs.appearance.playbacknotehighlight">Highlight notes on playback</system:String>-->
   <system:String x:Key="prefs.appearance.showghostnotes">Mostra note di altre tracce sul piano roll</system:String>
   <system:String x:Key="prefs.appearance.showicon">Mostra icona sul piano roll</system:String>
   <system:String x:Key="prefs.appearance.showportrait">Mostra immagine del cantante sul piano roll</system:String>
@@ -602,6 +620,10 @@ Tieni premuto Ctrl per selezionare</system:String>
   <system:String x:Key="prefs.cache.clearonquit">Svuota cache all'uscita</system:String>
   <system:String x:Key="prefs.cache.diffsingertensorcache">Cache tensori DiffSinger</system:String>
   <system:String x:Key="prefs.caption">Preferenze</system:String>
+  <!--<system:String x:Key="prefs.channel">Release Channel</system:String>-->
+  <!--<system:String x:Key="prefs.channel.alpha">Alpha</system:String>-->
+  <!--<system:String x:Key="prefs.channel.beta">Beta</system:String>-->
+  <!--<system:String x:Key="prefs.channel.stable">Stable</system:String>-->
   <!--<system:String x:Key="prefs.diffsinger">DiffSinger</system:String>-->
   <system:String x:Key="prefs.editing">Modifica</system:String>
   <system:String x:Key="prefs.general">Generale</system:String>
@@ -624,6 +646,7 @@ Tieni premuto Ctrl per selezionare</system:String>
   <system:String x:Key="prefs.playback.backend">Backend Audio</system:String>
   <system:String x:Key="prefs.playback.backend.auto">Automatico</system:String>
   <!--<system:String x:Key="prefs.playback.backend.mini">MiniAudio</system:String>-->
+  <!--<system:String x:Key="prefs.playback.backend.sdl3">SDL 3</system:String>-->
   <system:String x:Key="prefs.playback.cursorposition">Posizione del cursore</system:String>
   <system:String x:Key="prefs.playback.device">Dispositivo audio</system:String>
   <system:String x:Key="prefs.playback.lockstarttime">Pausa alla posizione corrente</system:String>
@@ -639,6 +662,8 @@ Tieni premuto Ctrl per selezionare</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepspitch">Passi render DiffSinger per Pitch</system:String>
   <system:String x:Key="prefs.rendering.diffsingerstepsvariance">Passi render DiffSinger per Varianza</system:String>
   <!--<system:String x:Key="prefs.rendering.diffsingervariancelocalpitchpatch">DiffSinger Local Variance Update for Pitch Edits</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">DiffSinger Pitch Local Retaking</system:String>-->
+  <!--<system:String x:Key="prefs.rendering.gamebackend">GAME Inference Backend</system:String>-->
   <!--<system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>-->
   <system:String x:Key="prefs.rendering.onnxrunner">Motore Machine Learning</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Compensazione di Fase</system:String>
@@ -759,6 +784,8 @@ La voicebank potrebbe non funzionare su un altro OS.</system:String>
   <system:String x:Key="singersetup.textfileencoding.prompt">Seleziona la codifica corretta.</system:String>
   <system:String x:Key="singersetup.title">Configurazione cantante</system:String>
 
+  <!--<system:String x:Key="themeeditor.cancel">Cancel</system:String>-->
+  <!--<system:String x:Key="themeeditor.save">Save</system:String>-->
   <system:String x:Key="themeeditor.title">Editor tema</system:String>
 
   <system:String x:Key="tip.aliasbox">Annulla Alias</system:String>
@@ -791,6 +818,7 @@ Generali
     Spazio: Riproduci</system:String>
   <system:String x:Key="tip.notes.zoomx">◀ Scorri qui per zoomare orizzontalmente ▶</system:String>
   <system:String x:Key="tip.notes.zoomy">Scorri qui per zoomare verticalmente ▶</system:String>
+  <!--<system:String x:Key="tip.playback.loop">Loop playback</system:String>-->
 
   <system:String x:Key="tracks.duplicate">Duplica traccia</system:String>
   <system:String x:Key="tracks.duplicatesettings">Duplica impostazioni traccia</system:String>

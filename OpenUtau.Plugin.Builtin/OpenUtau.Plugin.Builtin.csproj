@@ -8,7 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenUtau.Core\OpenUtau.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The ZH phonemizers' tests use a few internal helpers. -->
+    <InternalsVisibleTo Include="OpenUtau.Test" />
   </ItemGroup>
 
   <ItemGroup>

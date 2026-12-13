@@ -2,12 +2,11 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using K4os.Hash.xxHash;
 using NAudio.Wave;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using OpenUtau.Core.Format;
 using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
@@ -51,27 +50,13 @@ namespace OpenUtau.Core.Voicevox {
         }
 
         public RenderResult Layout(RenderPhrase phrase) {
-            double frameMs = 1000.0 / VoicevoxUtils.fps;
-            int headFrames = (int)Math.Round(VoicevoxUtils.headS * VoicevoxUtils.fps);
-            const int AlignmentFrames = 1;
-
-            double correctionMs = (headFrames + AlignmentFrames) * frameMs;
-
-            return new RenderResult() {
-                leadingMs = phrase.leadingMs,
-                positionMs = phrase.positionMs - correctionMs,
-                estimatedLengthMs = phrase.durationMs + phrase.leadingMs,
-            };
+            var span = VoicevoxUtils.GetSynthSpan(phrase);
+            return VoicevoxUtils.ComputeLayout(span.startMs, span.endMs, phrase.leadingMs);
         }
 
         public Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
             var task = Task.Run(() => {
                 lock (lockObj) {
-                    var singer = phrase.singer as VoicevoxSinger;
-                    var config = singer?.voicevoxConfig;
-                    if (config == null || singer == null) {
-                        return new RenderResult();
-                    }
                     if (cancellation.IsCancellationRequested) {
                         return new RenderResult();
                     }
@@ -82,11 +67,13 @@ namespace OpenUtau.Core.Voicevox {
                     phrase.AddCacheFile(wavPath);
                     var result = Layout(phrase);
                     if (!File.Exists(wavPath)) {
+                        var singer = phrase.singer as VoicevoxSinger;
+                        if (singer != null) {
                             if (VoicevoxUtils.dic == null) {
                                 VoicevoxUtils.Loaddic(singer);
                             }
                             try {
-                                VoicevoxSynthParams vsParams = PhraseToVoicevoxSynthParams(phrase, singer, false);
+                                VoicevoxSynthParams vsParams = PhraseToVoicevoxSynthParams(phrase, phrase.singer as VoicevoxSinger, false);
 
                                 int vvTotalFrames = 0;
                                 double frameMs = (1000d / VoicevoxUtils.fps);
@@ -113,10 +100,6 @@ namespace OpenUtau.Core.Voicevox {
                                     vsParams.volume[i] = 0;
                                 }
 
-                                if (vsParams.phonemes.Count() > 0) {
-                                    result.positionMs = phrase.positionMs - phrase.timeAxis.TickPosToMsPos((vsParams.phonemes.First().frame_length / VoicevoxUtils.fps) * 1000d);
-                                }
-
                                 int speakerID = 0;
                                 singer.voicevoxConfig.styles.ForEach(style => {
                                     if (style.name.Equals(phrase.singer.Subbanks[1].Suffix) && style.type.Equals("frame_decode")) {
@@ -131,14 +114,14 @@ namespace OpenUtau.Core.Voicevox {
                                     }
                                 });
                                 VoicevoxUtils.InitializedSpeaker(speakerID.ToString(), false);
-                                var queryurl = new VoicevoxURL() { method = "POST", path = "/frame_synthesis", query = new Dictionary<string, string> { { "speaker", speakerID.ToString() } }, body = JsonConvert.SerializeObject(vsParams), accept = "audio/wav" };
+                                var queryurl = new VoicevoxURL() { method = "POST", path = "/frame_synthesis", query = new Dictionary<string, string> { { "speaker", speakerID.ToString() } }, body = Json.Serialize(vsParams), accept = "audio/wav" };
                                 var response = VoicevoxClient.Inst.SendRequest(queryurl);
                                 byte[] bytes = null;
                                 if (!response.Item2.Equals(null)) {
                                     bytes = response.Item2;
                                 } else if (!string.IsNullOrEmpty(response.Item1)) {
-                                    var jObj = JObject.Parse(response.Item1);
-                                    if (jObj.ContainsKey("detail")) {
+                                    var jObj = JsonObject.Parse(response.Item1);
+                                    if (jObj?.AsObject().ContainsKey("detail") == true) {
                                         Log.Error($"Voice synthesis failed with the VOICEVOX engine. : {jObj}");
                                     }
                                 }
@@ -156,12 +139,13 @@ namespace OpenUtau.Core.Voicevox {
                             if (cancellation.IsCancellationRequested) {
                                 return new RenderResult();
                             }
+                        }
                     }
                     progress.Complete(phrase.phones.Length, progressInfo);
                     if (File.Exists(wavPath)) {
                         using (var waveStream = new WaveFileReader(wavPath)) {
 
-                            result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                            result.samples = Wave.GetMonoSamples(waveStream);
                         }
                         if (result.samples != null) {
                             Renderers.ApplyDynamics(phrase, result);
@@ -184,7 +168,7 @@ namespace OpenUtau.Core.Voicevox {
             //Create parameters for the update source. 
             VoicevoxQueryMain vqMain = VoicevoxUtils.NoteGroupsToVQuery(vNotes.ToArray(), phrase.timeAxis);
             VoicevoxSynthParams vsParams;
-            if (IsPhonemeNoteCountMatch(phrase)) {
+            if (VoicevoxUtils.IsPhonemeNoteCountMatch(phrase)) {
                 vsParams = VoicevoxUtils.VoicevoxVoiceBase(vqMain, baseSingerID);
             } else {
                 //vsParamsServer is a parameter to hold phonemes generated from note lyrics
@@ -250,10 +234,6 @@ namespace OpenUtau.Core.Voicevox {
             return vNotes;
         }
 
-        private bool IsPhonemeNoteCountMatch(RenderPhrase phrase) {
-            return phrase.phones.Length == phrase.notes.Where(note => !VoicevoxUtils.IsSyllableVowelExtensionNote(note.lyric)).Count() && phrase.phones.All(p => VoicevoxUtils.phoneme_List.kanas.ContainsKey(p.phoneme));
-        }
-
         private VoicevoxSynthParams PhonemeToVoicevoxSynthParams(RenderPhrase phrase) {
             VoicevoxSynthParams vsParams = new VoicevoxSynthParams();
             int headFrames = (int)Math.Round((VoicevoxUtils.headS * VoicevoxUtils.fps), MidpointRounding.AwayFromZero);
@@ -265,7 +245,7 @@ namespace OpenUtau.Core.Voicevox {
                 });
                 //Holds the end frame of the previous phoneme so that phonemes stay contiguous.
                 int cursor = phrase.phones.Length > 0
-                    ? (int)Math.Round((phrase.phones[0].positionMs / 1000.0) * VoicevoxUtils.fps, MidpointRounding.AwayFromZero)
+                    ? VoicevoxUtils.ToFrame(VoicevoxUtils.GetSynthSpan(phrase).startMs)
                     : 0;
                 for (int i = 0; i < phrase.phones.Length; i++) {
                     double endMs = phrase.phones[i].positionMs + phrase.phones[i].durationMs;
@@ -345,7 +325,7 @@ namespace OpenUtau.Core.Voicevox {
                 if (singer != null) {
                     // TODO: Support Teacher Singer in the future
                     // string baseSingerID = VoicevoxUtils.getBaseSingerID(singer);
-                    VoicevoxSynthParams vsParams = PhraseToVoicevoxSynthParams(phrase, singer, true);
+                    VoicevoxSynthParams vsParams = PhraseToVoicevoxSynthParams(phrase, phrase.singer as VoicevoxSinger, true);
                     double frameMs = (1000d / VoicevoxUtils.fps);
                     int vvTotalFrames = 0;
                     vsParams.phonemes.ForEach(x => vvTotalFrames += x.frame_length);

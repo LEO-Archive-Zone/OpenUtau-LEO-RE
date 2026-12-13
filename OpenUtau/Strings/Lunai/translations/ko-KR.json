@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "카메라 경로 미리보기 표시",
   "prefs.playback.pitchfollow.threshold": "반음 임계값",
   "prefs.playback.pitchfollow.verticalposition": "노트 세로 위치",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger 피치 로컬 리테이킹",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "피아노 롤에 acoustic F0 패치 미리보기 표시",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "DiffSinger 무성 자음 F0 보간(실험적)",
   "prefs.shortcut.search.watermark": "이름 또는 키로 검색...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Singer Hub 열기",
   "workspace.panel.close": "패널 닫기",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "렌더",
   "workspace.panel.view": "보기",
-  "workspace.tracks": "트랙",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "트랙"
 }

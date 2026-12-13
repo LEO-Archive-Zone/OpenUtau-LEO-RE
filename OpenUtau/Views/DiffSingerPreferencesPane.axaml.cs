@@ -9,6 +9,7 @@ using OpenUtau.App.Controls;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Views {
     public partial class DiffSingerPreferencesPane : UserControl {
@@ -19,9 +20,6 @@ namespace OpenUtau.App.Views {
             AttachedToVisualTree += (_, _) => {
                 ClosePanelButton.IsVisible = IsHostedInPianoRollDock();
                 ScheduleApplyScrollStyle();
-                if (DataContext is PreferencesViewModel prefs) {
-                    prefs.RefreshDiffSingerPitchSourceOptions();
-                }
             };
             DetachedFromVisualTree += (_, _) => {
                 scrollStyleApplyGeneration++;

@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
-using System.Reactive.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.Controls.Shapes;
+using Avalonia.Media;
 using OpenUtau.App.ViewModels;
-using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     partial class TrackHeaderCanvas : Canvas {
@@ -43,6 +44,8 @@ namespace OpenUtau.App.Controls {
             set => SetAndRaise(ItemsProperty, ref _items, value);
         }
 
+        public Line? TrackMover { get; private set; }
+
         private double trackHeight;
         private double trackOffset;
         private ObservableCollection<UTrack> _items = new ObservableCollection<UTrack>();
@@ -66,36 +69,34 @@ namespace OpenUtau.App.Controls {
                 });
             MessageBus.Current.Listen<TracksSoloEvent>()
                 .Subscribe(e => {
-                    var project = DocManager.Inst.Project;
-                    // Update document Solo flags first so SoloTrackExist / Muted are consistent.
-                    foreach (var track in project.tracks) {
-                        if (e.solo) {
-                            if (track.TrackNo == e.trackNo) {
-                                track.Solo = true;
-                            } else if (!e.additionally) {
-                                track.Solo = false;
-                            }
-                        } else if (track.TrackNo == e.trackNo || e.trackNo == -1) {
-                            track.Solo = false;
-                        }
-                    }
-                    project.RefreshMutedStates();
                     foreach (var (track, header) in trackHeaders) {
-                        if (header.ViewModel == null) {
-                            continue;
+                        if (header.ViewModel != null) {
+                            if (e.solo) {
+                                if (track.TrackNo == e.trackNo) {
+                                    header.ViewModel.Solo = true;
+                                } else if (!e.additionally) {
+                                    header.ViewModel.Solo = false;
+                                }
+                            } else {
+                                if (track.TrackNo == e.trackNo || e.trackNo == -1) {
+                                    header.ViewModel.Solo = false;
+                                }
+                            }
                         }
-                        header.ViewModel.Solo = track.Solo;
-                        header.ViewModel.JudgeMuted();
-                        header.ViewModel.ManuallyRaise();
                     }
-                    DocManager.Inst.ExecuteCmd(new SoloTrackNotification(e.trackNo, e.solo));
+                    foreach (var (track, header) in trackHeaders) {
+                        if (header.ViewModel != null) {
+                            header.ViewModel.JudgeMuted();
+                            header.ViewModel.ManuallyRaise();
+                        }
+                    }
                 });
             MessageBus.Current.Listen<TracksMuteEvent>()
                 .Subscribe(e => {
                     foreach (var (track, header) in trackHeaders) {
                         if (header.ViewModel != null) {
                             if(e.trackNo == -1) {
-                                header.ViewModel.SetMute(e.allmute);
+                                header.ViewModel.ToggleMuteWithBool(e.allmute);
                             } else if (track.TrackNo == e.trackNo) {
                                 header.ViewModel.ToggleMute();
                             }
@@ -156,7 +157,17 @@ namespace OpenUtau.App.Controls {
             base.OnInitialized();
             trackAdder = new TrackAdder();
             trackAdder.Bind(this);
+            TrackMover = new() {
+                IsVisible = false,
+                StartPoint = new(0, 0),
+                EndPoint = new (300, 0),
+                StrokeThickness = 3
+            };
+            TrackMover.Bind(Shape.StrokeProperty,
+                this.GetResourceObservable("SystemAccentColor")
+                    .Select(c => new SolidColorBrush((Color)c!)));
             Children.Add(trackAdder);
+            Children.Add(TrackMover);
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
@@ -230,12 +241,6 @@ namespace OpenUtau.App.Controls {
             UpdateTrackHeaderWidths();
             if (trackAdder != null) {
                 trackAdder.TrackNo = trackHeaders.Count;
-            }
-        }
-
-        public void UpdatePlaybackLevels() {
-            foreach (var header in trackHeaders.Values) {
-                header.ViewModel?.UpdatePlaybackLevel();
             }
         }
     }

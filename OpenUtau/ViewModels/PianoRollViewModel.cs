@@ -9,7 +9,6 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using DynamicData.Binding;
 using OpenUtau.App;
-using OpenUtau.App.Helpers;
 using OpenUtau.App.Controls;
 using OpenUtau.App.Views;
 using OpenUtau.Classic;
@@ -18,8 +17,7 @@ using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using OpenUtau.ViewModels;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
-using ReactiveUI.Avalonia;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -73,6 +71,47 @@ namespace OpenUtau.App.ViewModels {
         public bool DegreeStyle0 { get => Preferences.Default.DegreeStyle == 0 ? true : false; }
         public bool DegreeStyle1 { get => Preferences.Default.DegreeStyle == 1 ? true : false; }
         public bool DegreeStyle2 { get => Preferences.Default.DegreeStyle == 2 ? true : false; }
+        public bool PianoKeyStyle0 { get => Preferences.Default.PianoKeyStyle != 1; }
+        public bool PianoKeyStyle1 { get => Preferences.Default.PianoKeyStyle == 1; }
+        public bool ShowPianoKeyNames => Preferences.Default.ShowPianoKeyNames;
+        public bool PianoSound0 => !PianoSound1 && !PianoSound2 && !PianoSound3;
+        public bool PianoSound1 => Preferences.Default.PianoSound == 1;
+        public bool PianoSound2 => Preferences.Default.PianoSound == 2;
+        public bool PianoSound3 => Preferences.Default.PianoSound == 3;
+        public bool NotePhonemes0 => !NotePhonemes1 && !NotePhonemes2;
+        public bool NotePhonemes1 => Preferences.Default.NotePhonemes == 1;
+        public bool NotePhonemes2 => Preferences.Default.NotePhonemes == 2;
+        public bool PlaybackAnimation0 => !PlaybackAnimation1;
+        public bool PlaybackAnimation1 => Preferences.Default.PlaybackAnimation == 1;
+        public bool DimSungNotes => Preferences.Default.DimSungNotes;
+        public bool NoteStyle0 => Preferences.Default.NoteStyle == 0;
+        public bool NoteStyle1 => Preferences.Default.NoteStyle == 1;
+        public bool NoteStyle2 => Preferences.Default.NoteStyle == 2;
+        public bool NoteShape0 => Preferences.Default.NoteShape == 0;
+        public bool NoteShape1 => Preferences.Default.NoteShape == 1;
+        public bool NoteShape2 => Preferences.Default.NoteShape == 2;
+        public bool NoteShape3 => Preferences.Default.NoteShape == 3;
+        public bool NoteShape4 => Preferences.Default.NoteShape == 4;
+
+        /// <summary>The check marks of a View menu option that also is in the preferences.</summary>
+        static readonly Dictionary<string, string[]> viewOptions = new() {
+            ["PianoKeyStyle"] = new[] { nameof(PianoKeyStyle0), nameof(PianoKeyStyle1) },
+            ["ShowPianoKeyNames"] = new[] { nameof(ShowPianoKeyNames) },
+            ["PianoSound"] = new[] { nameof(PianoSound0), nameof(PianoSound1), nameof(PianoSound2), nameof(PianoSound3) },
+            ["NotePhonemes"] = new[] { nameof(NotePhonemes0), nameof(NotePhonemes1), nameof(NotePhonemes2) },
+            ["PlaybackAnimation"] = new[] { nameof(PlaybackAnimation0), nameof(PlaybackAnimation1) },
+            ["DimSungNotes"] = new[] { nameof(DimSungNotes) },
+            ["NoteStyle"] = new[] { nameof(NoteStyle0), nameof(NoteStyle1), nameof(NoteStyle2) },
+            ["NoteShape"] = new[] { nameof(NoteShape0), nameof(NoteShape1), nameof(NoteShape2), nameof(NoteShape3), nameof(NoteShape4) },
+        };
+
+        public void RaiseViewOption(string refreshItem) {
+            if (viewOptions.TryGetValue(refreshItem, out var properties)) {
+                foreach (var property in properties) {
+                    this.RaisePropertyChanged(property);
+                }
+            }
+        }
         public bool LockStartTime0 { get => Preferences.Default.LockStartTime == 0 ? true : false; }
         public bool LockStartTime1 { get => Preferences.Default.LockStartTime == 1 ? true : false; }
         public bool LockStartTime2 { get => Preferences.Default.LockStartTime == 2 ? true : false; }
@@ -80,14 +119,13 @@ namespace OpenUtau.App.ViewModels {
         public bool PlaybackAutoScroll1 { get => Preferences.Default.PlaybackAutoScroll == 1 ? true : false; }
         public bool PlaybackAutoScroll2 { get => Preferences.Default.PlaybackAutoScroll == 2 ? true : false; }
         public bool PianoRollDetached { get => Preferences.Default.DetachPianoRoll; }
-        public bool HideMenuItemVisible => !Preferences.Default.DetachPianoRoll;
         [Reactive] public partial bool PianoRollFullscreen { get; set; }
         public bool UsesExpandedPianoRollLayout => PianoRollDetached || PianoRollFullscreen;
         public bool IsSidePanelVisible => !UsesExpandedPianoRollLayout;
-        public bool IsLeftDockPanelVisible => (ShowAppearancePanel || ShowDiffSingerPanel || (ShowExpressionDefaultsPanel && IsDiffSingerTrack)) && !UsesExpandedPianoRollLayout;
+        public bool IsLeftDockPanelVisible => (ShowAppearancePanel || ShowDiffSingerPanel || ShowExpressionDefaultsPanel) && !UsesExpandedPianoRollLayout;
         public bool IsAppearancePanelVisible => ShowAppearancePanel && !UsesExpandedPianoRollLayout;
         public bool IsDiffSingerPanelVisible => ShowDiffSingerPanel && !UsesExpandedPianoRollLayout;
-        public bool IsExpressionDefaultsPanelVisible => ShowExpressionDefaultsPanel && IsDiffSingerTrack && !UsesExpandedPianoRollLayout;
+        public bool IsExpressionDefaultsPanelVisible => ShowExpressionDefaultsPanel && !UsesExpandedPianoRollLayout;
         public bool IsThemeEditorPanelVisible => ShowThemeEditorPanel && IsAppearancePanelVisible;
         public bool IsAppearanceOnlyGapResizeVisible => IsLeftDockPanelVisible && !IsThemeEditorPanelVisible;
         public GridLength PianoRollSideColumnWidth => UsesExpandedPianoRollLayout ? new GridLength(0) : new GridLength(48);
@@ -263,7 +301,7 @@ namespace OpenUtau.App.ViewModels {
                     p => p.DiffSingerSteps,
                     p => p.DiffSingerStepsVariance,
                     p => p.DiffSingerStepsPitch)
-                .ObserveOn(AvaloniaUiScheduler.Instance)
+                .ObserveOn(RxSchedulers.MainThreadScheduler)
                 .Subscribe(_ => UpdateDiffSingerPresetHighlight());
             UpdateDiffSingerPresetHighlight();
             this.WhenAnyValue(vm => vm.ShowAppearancePanel)
@@ -306,10 +344,10 @@ namespace OpenUtau.App.ViewModels {
             this.WhenAnyValue(vm => vm.ShowThemeEditorPanel)
                 .Subscribe(_ => RaiseThemeEditorLayoutProperties());
             MessageBus.Current.Listen<OpenDockedThemeEditorEvent>()
-                .ObserveOn(AvaloniaUiScheduler.Instance)
+                .ObserveOn(RxSchedulers.MainThreadScheduler)
                 .Subscribe(e => OpenThemeEditor(e.Path));
             MessageBus.Current.Listen<CloseDockedThemeEditorEvent>()
-                .ObserveOn(AvaloniaUiScheduler.Instance)
+                .ObserveOn(RxSchedulers.MainThreadScheduler)
                 .Subscribe(_ => CloseThemeEditor());
 
             this.WhenAnyValue(vm => vm.ToolIndex)
@@ -548,8 +586,6 @@ namespace OpenUtau.App.ViewModels {
                 prefs.DiffSingerStepsPitch = pitch;
             }
             UpdateDiffSingerPresetHighlight();
-            PlaybackManager.Inst.CancelActiveRender();
-            DocManager.Inst.ExecuteCmd(new PreRenderNotification(force: true));
             var message = string.Format(
                 ThemeManager.GetString("progress.diffsinger.preset"),
                 label, acoustic, variance, pitch);
@@ -584,12 +620,10 @@ namespace OpenUtau.App.ViewModels {
                     if (ShowDiffSingerPanel) {
                         ShowDiffSingerPanel = false;
                     }
-                    if (ToolIndex == 10) {
-                        ToolIndex = 3;
+                    if (ShowExpressionDefaultsPanel) {
+                        ShowExpressionDefaultsPanel = false;
                     }
-                    // Keep ShowExpressionDefaultsPanel preference; hide via IsExpressionDefaultsPanelVisible.
                 }
-                RaiseLeftDockLayoutProperties();
             }
             if (isDiffSinger) {
                 SyncOpenTrackExpressionSuggestions();
@@ -690,17 +724,17 @@ namespace OpenUtau.App.ViewModels {
                 }
             }
             if (cmd is ProgressBarNotification progressBarNotification) {
-                if (UsesExpandedPianoRollLayout) {
-                    Dispatcher.UIThread.InvokeAsync(() => {
-                        ApplyProgressNotification(progressBarNotification);
-                    }, DispatcherPriority.Background);
-                }
+                // Only shown while detached: otherwise, also in full screen, the main window's own
+                // progress line is visible below the piano roll.
+                Dispatcher.UIThread.InvokeAsync(() => {
+                    ApplyProgressNotification(progressBarNotification);
+                }, DispatcherPriority.Background);
             }
             SetUndoState();
         }
 
         void ApplyProgressNotification(ProgressBarNotification progressBarNotification) {
-            ProgressText = ThemeManager.ExpandTranslateTags(progressBarNotification.Info);
+            ProgressText = progressBarNotification.Info;
             if (progressBarNotification.Progress <= 0 && string.IsNullOrEmpty(progressBarNotification.Info)) {
                 progressTarget = 0;
                 Progress = 0;

@@ -5,29 +5,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <system:String x:Key="context.part.generateharmonies">Создать гармонии...</system:String>
-  <system:String x:Key="context.part.createdoublevocal">Создать дабл-вокал...</system:String>
-  <system:String x:Key="command.part.createdoublevocal">Создать дабл-вокал</system:String>
-  <system:String x:Key="dialogs.doublevocal.running">Создание дабл-вокала</system:String>
-  <system:String x:Key="dialogs.doublevocal.caption">Создать дабл-вокал</system:String>
-  <system:String x:Key="dialogs.doublevocal.count">Количество даблов</system:String>
-  <system:String x:Key="dialogs.doublevocal.steps">Этапы</system:String>
-  <system:String x:Key="dialogs.doublevocal.description">Клонирует выбранный DiffSinger-парт на новый трек, затем опционально рандомизирует тайминги фонем, варпает питч и добавляет новую генерацию питча.</system:String>
-  <system:String x:Key="dialogs.doublevocal.generatepitch">Сгенерировать питч DiffSinger и сложить с существующим</system:String>
-  <system:String x:Key="dialogs.doublevocal.hint">По умолчанию все этапы включены. Отключите ненужные.</system:String>
-  <system:String x:Key="dialogs.doublevocal.maxoffset">Макс. оффсет (тики)</system:String>
-  <system:String x:Key="dialogs.doublevocal.pexp">Экспрессия питча (PEXP)</system:String>
-  <system:String x:Key="dialogs.doublevocal.randomize">Рандомизировать тайминги фонем</system:String>
-  <system:String x:Key="dialogs.doublevocal.warp">Растянуть существующую кривую питча под новые тайминги</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.apply">Слияние кривых питча...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.clone">Клонирование трека и парта...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.done">Готово</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phonemes">Построение фонем...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.phrases">Построение фраз рендера...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.pitch">Генерация питча DiffSinger...</system:String>
-  <system:String x:Key="dialogs.doublevocal.step.timings">Рандомизация таймингов и варп питча...</system:String>
-  <system:String x:Key="context.note.acousticretake">Ретейк акустики</system:String>
-  <system:String x:Key="shortcut.context.note.acousticretake">Ретейк акустики</system:String>
-  <system:String x:Key="pianoroll.menu.notes.vibratotovpit">Привязать вибрато к VPIT</system:String>
 
   <system:String x:Key="dialogs.about.close">Закрыть</system:String>
   <system:String x:Key="dialogs.about.contributors.embedded">Показан встроенный список контрибьюторов.</system:String>
@@ -50,7 +27,7 @@
   <system:String x:Key="dialogs.exportds.caption">Экспорт скрипта DiffSinger</system:String>
   <system:String x:Key="dialogs.exportds.variance">Параметры variance</system:String>
   <system:String x:Key="dialogs.exportds.variance.hint">Включите кэш тензоров DiffSinger в настройках, чтобы экспортировать кривые параметров variance.</system:String>
-  <system:String x:Key="dialogs.harmony.caption">Создать гармонии</system:String>
+  <system:String x:Key="dialogs.harmony.caption">Создание гармоний</system:String>
   <system:String x:Key="dialogs.harmony.description">Создать новые треки с гармониями на основе выбранной партии. Ноты транспонируются диатонически в выбранной тональности.</system:String>
   <system:String x:Key="dialogs.harmony.hint">Для каждого выбранного голоса создаётся новый трек под исходным с транспонированными нотами. Вокалист и настройки копируются с исходного трека.</system:String>
   <system:String x:Key="dialogs.harmony.intervals">Голоса гармонии</system:String>
@@ -80,24 +57,6 @@
   <system:String x:Key="dialogs.importproject.timesig">Размеры такта</system:String>
   <system:String x:Key="dialogs.messagebox.openlink">Открыть страницу загрузки</system:String>
   <system:String x:Key="dialogs.messagebox.openpackages">Менеджер пакетов</system:String>
-  <system:String x:Key="dialogs.project.versionmismatch.caption">Версия формата проекта отличается</system:String>
-  <system:String x:Key="dialogs.project.versionmismatch.message">Версия формата ustx этого проекта отличается от текущей сборки OpenUtau Lunai.
-
-Версия файла: {0}
-Эта сборка: {1}
-Файл: {2}
-
-Проект открыт и приведён к текущему формату. Данные из неизвестного более нового формата могли быть проигнорированы. Сохраните проект, чтобы зафиксировать адаптированную версию.</system:String>
-  <system:String x:Key="dialogs.project.versiontoonew.caption">Несовместимая версия проекта</system:String>
-  <system:String x:Key="dialogs.project.versiontoonew.message">Этот проект сохранён в более новом формате ustx, чем поддерживает эта сборка OpenUtau Lunai.
-
-Версия проекта: {0}
-Поддерживаемая версия: {1}
-Файл: {2}
-
-Можно открыть его всё равно. Поля из более нового формата могут быть проигнорированы, часть данных может потеряться. После открытия сохраните проект, чтобы адаптировать его под эту версию.</system:String>
-  <system:String x:Key="dialogs.project.versiontoonew.openanyway">Всё равно открыть</system:String>
-  <system:String x:Key="errors.failed.opennewerproject">Проект использует более новый формат ustx, чем поддерживает эта сборка OpenUtau</system:String>
   <system:String x:Key="dialogs.reportissue.discord.description">Зайдите на сервер и опишите баг в #help. Лог можно взять через Справка → Открыть расположение логов.</system:String>
   <system:String x:Key="dialogs.reportissue.discord.open">Открыть Discord</system:String>
   <system:String x:Key="dialogs.reportissue.discord.title">Discord</system:String>
@@ -138,14 +97,6 @@
   <system:String x:Key="lunai.outdated">Устаревшая версия</system:String>
   <system:String x:Key="lunai.refresh">Обновить</system:String>
   <system:String x:Key="lunai.search">Поиск...</system:String>
-  <system:String x:Key="tracks.searchsinger">Поиск певцов</system:String>
-  <system:String x:Key="tracks.nosingermatch">Певцов не найдено</system:String>
-  <system:String x:Key="dawintegration.autoconnect">Подключать автоматически</system:String>
-  <system:String x:Key="dawintegration.autoconnect.tooltip">Подключать каждый экземпляр OpenUtau Bridge сразу, как только он появится в DAW, без открытия этого окна. Проект нужно сначала сохранить. Плагин, отключённый здесь, остаётся отключённым, пока его снова не загрузят.</system:String>
-  <system:String x:Key="dawintegration.connectall">Подключить все</system:String>
-  <system:String x:Key="dawintegration.connectall.failed">Не удалось подключить {0} плагин(ов): {1}</system:String>
-  <system:String x:Key="menu.file.exportmixdownrange">Свести выбранный диапазон в WAV</system:String>
-  <system:String x:Key="menu.file.exportwavrangeto">Экспорт WAV выбранного диапазона в...</system:String>
   <system:String x:Key="lunai.section.installed">Установленные</system:String>
   <system:String x:Key="lunai.section.notinstalled">Не установленные</system:String>
   <system:String x:Key="lunai.section.updatesavailable">Доступны обновления</system:String>
@@ -180,7 +131,6 @@
   <system:String x:Key="phoneme.show.error">Alt + щелчок — полный текст ошибки</system:String>
 
   <system:String x:Key="pianoroll.menu.part.generateharmonies">Создать гармонии...</system:String>
-  <system:String x:Key="pianoroll.menu.part.createdoublevocal">Создать дабл-вокал...</system:String>
   <system:String x:Key="pianoroll.menu.part.legacypluginexp.shortcuts">(устаревшее)</system:String>
   <system:String x:Key="pianoroll.menu.view.pianoroll.fullscreen">Пианоролл на всё окно</system:String>
   <system:String x:Key="pianoroll.menu.view.tiktokmode">Режим съёмки для TikTok</system:String>
@@ -203,10 +153,6 @@
   <system:String x:Key="pianoroll.toggle.snap">Привязка (P)</system:String>
   <system:String x:Key="pianoroll.toggle.view">Вид</system:String>
   <system:String x:Key="pianoroll.tool.drawpitch">Инструмент для рисования питча (4)
-    ЛКМ, чтобы рисовать
-    ПКМ, чтобы сбросить
-    Удерживайте Ctrl, чтобы выделить</system:String>
-  <system:String x:Key="pianoroll.tool.drawvocoderpitch">Рисование Vocoder Pitch (DiffSinger)
     ЛКМ, чтобы рисовать
     ПКМ, чтобы сбросить
     Удерживайте Ctrl, чтобы выделить</system:String>
@@ -264,9 +210,6 @@
   <system:String x:Key="prefs.appearance.section.theme">Тема</system:String>
   <system:String x:Key="prefs.appearance.section.trackcolors">Цвета треков</system:String>
   <system:String x:Key="prefs.appearance.shownoteborder">Обводка нот</system:String>
-  <system:String x:Key="prefs.appearance.notehoverglow">Свечение при наведении</system:String>
-  <system:String x:Key="prefs.appearance.playbacknotehighlight">Подсветка нот при воспроизведении</system:String>
-  <system:String x:Key="prefs.appearance.playbacknotebounce">Подпрыгивание нот при воспроизведении</system:String>
   <system:String x:Key="prefs.appearance.solidexppanelgridlines">Сплошные линии стандартного значения в панели параметров</system:String>
   <system:String x:Key="prefs.appearance.solidtickgridlines">Сплошные линии сетки такта (пианоролл, треки и панель параметров)</system:String>
   <system:String x:Key="prefs.appearance.theme.builtin">Встроенные</system:String>
@@ -290,29 +233,13 @@
   <system:String x:Key="prefs.diffsinger.phonemepanel">Удобный режим панели фонем для DiffSinger</system:String>
   <system:String x:Key="prefs.diffsinger.phonemepanel.auto">Автоматически переключать удобный режим панели фонем для DiffSinger</system:String>
   <system:String x:Key="prefs.diffsinger.renderphraseboundaries">Показывать границы фраз рендера</system:String>
-  <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases">Объединять перекрывающиеся фразы DiffSinger</system:String>
-  <system:String x:Key="prefs.diffsinger.mergeoverlappingphrases.hint">Если соседние фразы перекрылись бы из‑за head/tail padding DiffSinger, рендерить их одной фразой (поведение upstream). В Lunai по умолчанию выключено.</system:String>
-  <system:String x:Key="prefs.diffsinger.smartmerge">Умное объединение</system:String>
-  <system:String x:Key="prefs.diffsinger.smartmerge.hint">Самодостаточный merge: доп. пауза 0.5 с, без лимита длины, нарезка на доп-фразы ≤3 с по SP/AP с контекстом соседней фонемы и кроссфейдом на шве. Блокирует ручные настройки merge ниже.</system:String>
-  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries">Показывать границы умного объединения</system:String>
-  <system:String x:Key="prefs.diffsinger.smartmerge.boundaries.hint">На пианоролле: внешняя рейка merge, пронумерованные доп-фразы и оранжевые зоны fade в конце SP/AP между ними.</system:String>
-  <system:String x:Key="prefs.diffsinger.mergegapextra">Доп. пауза для объединения (сек)</system:String>
-  <system:String x:Key="prefs.diffsinger.mergegapextra.hint">Дополнительная тишина сверх соприкосновения head/tail SP, при которой фразы всё ещё объединяются. «Только SP» — при касании/перекрытии; 0.5–1.5 с позволяют соединять фразы дальше друг от друга.</system:String>
-  <system:String x:Key="prefs.diffsinger.mergegapextra.sponly">Только SP</system:String>
-  <system:String x:Key="prefs.rendering.mergephrases.nolimit">Без лимита</system:String>
-  <system:String x:Key="phoneme.mergegap.sp">SP (тишина)</system:String>
-  <system:String x:Key="phoneme.mergegap.ap">AP (вдох)</system:String>
   <system:String x:Key="prefs.diffsinger.section.cache">Кэш</system:String>
   <system:String x:Key="prefs.diffsinger.section.debug">Отладка</system:String>
   <system:String x:Key="prefs.diffsinger.section.general">Общие</system:String>
   <system:String x:Key="prefs.diffsinger.section.pitch">Pitch и F0</system:String>
-  <system:String x:Key="prefs.diffsinger.pitchsourcesinger">Войсбанк-источник питча</system:String>
-  <system:String x:Key="prefs.diffsinger.pitchsourcesinger.hint">DiffSinger банк с моделью питча для Ctrl+Alt+Shift+R (Загрузить питч из войсбанка-источника) на любом движке трека (DiffSinger, Enunu, Voicevox, Classic). При разных словарях фонемы/алиасы подбираются похожие.</system:String>
-  <system:String x:Key="prefs.diffsinger.pitchsourcesinger.none">(Нет)</system:String>
   <system:String x:Key="prefs.diffsinger.section.quality">Качество</system:String>
   <system:String x:Key="prefs.diffsinger.section.renderquality">Качество рендера</system:String>
   <system:String x:Key="prefs.diffsinger.section.steps">Шаги рендера</system:String>
-  <system:String x:Key="prefs.diffsinger.section.voicecolor">Оттенок голоса</system:String>
   <system:String x:Key="prefs.playback.experimentalinvalidaterender">Перерендер после правок при воспроизведении (экспериментально)</system:String>
   <system:String x:Key="prefs.playback.metronome">Метроном</system:String>
   <system:String x:Key="prefs.playback.modernplayhead">Современный указатель воспроизведения</system:String>
@@ -322,17 +249,8 @@
   <system:String x:Key="prefs.playback.pitchfollow.showpath">Показывать траекторию камеры</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.threshold">Порог в полутонах</system:String>
   <system:String x:Key="prefs.playback.pitchfollow.verticalposition">Вертикальная позиция ноты</system:String>
-  <system:String x:Key="prefs.rendering.gamebackend">Бэкенд инференса GAME</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticlocalretake">Локальный пересъём acoustic DiffSinger</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticlocalretake.hint">При правке pitch/кривых пересобирается только изменённый участок (нужны Tensor Cache и банк с retake+gt_mel).</system:String>
+  <system:String x:Key="prefs.rendering.diffsingerpitchlocalretaking">Локальный пересъём питча DiffSinger</system:String>
   <system:String x:Key="prefs.rendering.diffsingershowacousticf0patchpreview">Показывать превью F0 патча на piano roll</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticflatpitch">Ровный pitch нот в acoustic</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticflatpitch.hint">Acoustic получает только ноту + vibrato (без pitch points / PITD). Vocoder по-прежнему слышит полные bends и кривую vocoder pitch (VPIT) — тюнинг как Melodyne. Большие сдвиги VPIT на NSF/не-PC могут давать артефакты; PC-NSF-HiFiGAN лучше держит mismatch. SHFC отдельно (тембр/регистр).</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticf0zero">Показать кривую acoustic F0 zero (af0z)</system:String>
-  <system:String x:Key="prefs.rendering.diffsingeracousticf0zero.hint">Добавляет DiffSinger-параметр af0z (0=обычный голос, 100=обнулить acoustic F0). По умолчанию выкл. Нарисованные кривые af0z игнорируются, пока опция выключена.</system:String>
-  <system:String x:Key="prefs.diffsinger.phonemevarianceremap">Open Mouth и Tension с учётом фонем</system:String>
-  <system:String x:Key="prefs.diffsinger.phonemevarianceremap.hint">Ремап Open Mouth и Tension по фонемам при рендере. Превью effective-кривой на панели параметров — в debug.</system:String>
-  <system:String x:Key="prefs.diffsinger.showphonemevarianceremappreview">Показывать превью phoneme remap на панели параметров</system:String>
   <system:String x:Key="prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate">Интерполяция F0 acoustic на глухих согласных DiffSinger (тест)</system:String>
   <system:String x:Key="prefs.shortcut.search.watermark">Поиск по названию или клавише...</system:String>
   <system:String x:Key="prefs.shortcut.tooltip">ЛКМ — изменить. ПКМ — сбросить.</system:String>
@@ -341,18 +259,6 @@
   <system:String x:Key="prefs.shortcuts.listening">Нажмите клавиши...</system:String>
 
   <system:String x:Key="progress.diffsinger.preset">Пресет DiffSinger {0} применён (акустика {1}, вэриэнс {2}, питч {3})</system:String>
-  <system:String x:Key="progress.stoprender">Остановить текущий рендер</system:String>
-  <system:String x:Key="progress.diffsinger.loading.vocoder">загрузка vocoder…</system:String>
-  <system:String x:Key="progress.diffsinger.loading.acoustic">загрузка acoustic…</system:String>
-  <system:String x:Key="progress.diffsinger.loading.variance">загрузка variance…</system:String>
-  <system:String x:Key="progress.splash.starting">Запуск…</system:String>
-  <system:String x:Key="progress.splash.tools">Загрузка ресэмплеров и wavtools…</system:String>
-  <system:String x:Key="progress.splash.plugins">Загрузка плагинов…</system:String>
-  <system:String x:Key="progress.splash.audio">Инициализация звука…</system:String>
-  <system:String x:Key="progress.splash.ui">Открытие редактора…</system:String>
-
-  <system:String x:Key="errors.unhandled.message">Произошла непредвиденная ошибка. Программа попытается продолжить работу. По возможности сохраните проект.</system:String>
-  <system:String x:Key="errors.unhandled.fatal">Произошла критическая ошибка, OpenUtau Lunai будет закрыт. Подробности записаны в лог.</system:String>
 
   <system:String x:Key="shortcut.ClearSelection">Снять выделение</system:String>
   <system:String x:Key="shortcut.Copy">Копировать</system:String>
@@ -403,7 +309,6 @@
   <system:String x:Key="shortcut.ResizeNotesLeft">Изменить длину нот слева</system:String>
   <system:String x:Key="shortcut.ResizeNotesRight">Изменить длину нот справа</system:String>
   <system:String x:Key="shortcut.SaveProject">Сохранить проект</system:String>
-  <system:String x:Key="shortcut.SplitNoteUnderPointer">Разрезать ноту под курсором</system:String>
   <system:String x:Key="shortcut.ScrollDown">Прокрутка вниз</system:String>
   <system:String x:Key="shortcut.ScrollLeft">Прокрутка влево</system:String>
   <system:String x:Key="shortcut.ScrollRight">Прокрутка вправо</system:String>
@@ -450,18 +355,12 @@
   <system:String x:Key="themeeditor.cancel">Отмена</system:String>
   <system:String x:Key="themeeditor.save">Сохранить</system:String>
 
-  <system:String x:Key="tip.aliasbox.phoneme">Заменить фонему</system:String>
-  <system:String x:Key="tip.aliasbox.blend">Фонема бленда</system:String>
-  <system:String x:Key="tip.aliasbox.blendweight">Вес бленда (0–100%)</system:String>
   <system:String x:Key="tip.notes.zoomy">Alt + колёсико для вертикального масштабирования</system:String>
 
   <system:String x:Key="tracks.mixfx">Обработка трека</system:String>
-  <system:String x:Key="tracks.phonemizer.unsupported">Не поддерживаются этим исполнителем</system:String>
   <system:String x:Key="tracks.rotateselectedtracksingers">Ротация вокалистов на выбранных треках</system:String>
   <system:String x:Key="tracks.singer.applytoalltracks.tooltip">Применить ко всем выбранным трекам</system:String>
   <system:String x:Key="tracks.singer.favorite.tooltip">Добавить вокалиста в избранное</system:String>
-  <system:String x:Key="tracks.singerflyout.expand">Раскрыть список на ширину окна</system:String>
-  <system:String x:Key="tracks.singerflyout.collapse">Свернуть в один столбец</system:String>
   <system:String x:Key="tracks.standardizesettings">Унифицировать настройки трека</system:String>
 
   <system:String x:Key="updater.status.unknown">Не удалось проверить обновления. Скачайте вручную с GitHub Releases или посмотрите лог.</system:String>
@@ -471,12 +370,7 @@
 
   <system:String x:Key="workspace.panel.close">Закрыть панель</system:String>
   <system:String x:Key="workspace.panel.expressions">Выражения проекта</system:String>
-  <system:String x:Key="workspace.panel.expressions.track">Выражения трека</system:String>
-  <system:String x:Key="workspace.panel.expressions.mode.project">Проект</system:String>
-  <system:String x:Key="workspace.panel.expressions.mode.track">Трек</system:String>
-  <system:String x:Key="workspace.panel.expressions.track.clear">Сбросить все значения трека</system:String>
-  <system:String x:Key="workspace.panel.expressions.track.clear.tip">Убрать локальные значения трека — снова действуют выражения проекта</system:String>
-  <system:String x:Key="workspace.panel.expressions.defaultcolor">Оттенок голоса для новых нот</system:String>
+  <system:String x:Key="workspace.panel.expressions.defaultcolor">Оттенок по умолчанию</system:String>
   <system:String x:Key="workspace.panel.expressions.openinexppanel">Открыть на панели выражений</system:String>
   <system:String x:Key="workspace.panel.expressions.styles">Стили исполнителя</system:String>
   <system:String x:Key="workspace.panel.expressions.styles.delete">Удалить стиль</system:String>
@@ -495,13 +389,7 @@
   <system:String x:Key="workspace.panel.expressions.styles.singer">Исполнитель</system:String>
   <system:String x:Key="workspace.panel.expressions.parameters">Параметры</system:String>
   <system:String x:Key="workspace.panel.expressions.resettooltip">ПКМ — сбросить к встроенному значению по умолчанию</system:String>
-  <system:String x:Key="workspace.panel.expressions.resettooltip.track">ПКМ — убрать значение трека (наследовать проект)</system:String>
-  <system:String x:Key="workspace.panel.expressions.styles.projecthint">Стили исполнителя всегда применяются к выражениям проекта (не к значениям трека).</system:String>
   <system:String x:Key="workspace.panel.expressions.voicecolors">Оттенки голоса</system:String>
-  <system:String x:Key="workspace.panel.expressions.voicecolormax">Макс. оттенок голоса</system:String>
-  <system:String x:Key="prefs.voicecolormax">Макс. % оттенка голоса</system:String>
-  <system:String x:Key="prefs.voicecolormax.default">Макс. % оттенка голоса по умолчанию</system:String>
-  <system:String x:Key="prefs.voicecolormax.hint">Потолок кривых voice color DiffSinger по умолчанию (0–1000). Также можно менять в Project Expressions.</system:String>
   <system:String x:Key="workspace.panel.render">Рендер</system:String>
   <system:String x:Key="workspace.panel.view">Вид</system:String>
   <system:String x:Key="workspace.tracks">Треки</system:String>

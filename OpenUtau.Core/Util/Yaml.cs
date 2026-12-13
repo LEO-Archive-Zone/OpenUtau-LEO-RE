@@ -69,7 +69,8 @@ namespace OpenUtau.Core {
                 eventInfo.Source.Type == typeof(UVibrato) ||
                 eventInfo.Source.Type == typeof(UExpression) ||
                 eventInfo.Source.Type == typeof(ExpressionGraph.UGraphLink) ||
-                eventInfo.Source.Type == typeof(UMaskedRun)) {
+                eventInfo.Source.Type == typeof(UMaskedRun) ||
+                eventInfo.Source.Type == typeof(CurveDot)) {
                 eventInfo.Style = MappingStyle.Flow;
             }
             base.Emit(eventInfo, emitter);

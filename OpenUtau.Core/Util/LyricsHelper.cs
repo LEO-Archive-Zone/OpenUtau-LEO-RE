@@ -57,7 +57,7 @@ namespace OpenUtau.Core.Util {
     public class HiraganaLyricsHelper : ILyricsHelper {
         public string Source => "a->あ";
         public string Convert(string text) {
-            return WanaKanaNet.WanaKana.ToHiragana(text);
+            return KanaRomaji.ToHiragana(text);
         }
     }
 

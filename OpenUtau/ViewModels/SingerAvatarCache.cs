@@ -19,7 +19,8 @@ namespace OpenUtau.App.ViewModels {
     /// loaded, otherwise straight from the avatar file.
     /// </summary>
     public static class SingerAvatarCache {
-        const int Size = 100;
+        // Big enough for the singer catalog. Smaller pictures keep their size.
+        const int Size = 160;
 
         class Entry {
             // The AvatarData array or avatar file path the bitmap was decoded from.
@@ -125,7 +126,8 @@ namespace OpenUtau.App.ViewModels {
                 }
                 using var stream = new MemoryStream(data);
                 using var bitmap = new Bitmap(stream);
-                return bitmap.CreateScaledBitmap(new PixelSize(Size, Size));
+                int size = Math.Clamp(Math.Max(bitmap.PixelSize.Width, bitmap.PixelSize.Height), 1, Size);
+                return bitmap.CreateScaledBitmap(new PixelSize(size, size));
             } catch (Exception e) {
                 Log.Error(e, $"Failed to decode avatar of {name}.");
                 return null;

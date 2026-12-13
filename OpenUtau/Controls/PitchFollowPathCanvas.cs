@@ -6,6 +6,7 @@ using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     /// <summary>
@@ -102,17 +103,17 @@ namespace OpenUtau.App.Controls {
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
             base.OnAttachedToVisualTree(e);
             previewSubscription = MessageBus.Current.Listen<PitchFollowPathPreviewChangedEvent>()
-                .Subscribe(_ => CoalescedInvalidate.Request(this));
+                .Subscribe(_ => InvalidateVisual());
             playPosSubscription = MessageBus.Current.Listen<SetPlayPosTickNotification>()
                 .Subscribe(_ => {
                     if (ShowPath) {
-                        CoalescedInvalidate.Request(this);
+                        InvalidateVisual();
                     }
                 });
             MessageBus.Current.Listen<PlaybackPitchFollowSettingsChangedEvent>()
                 .Subscribe(_ => {
                     if (ShowPath) {
-                        CoalescedInvalidate.Request(this);
+                        InvalidateVisual();
                     }
                 });
         }
@@ -127,15 +128,8 @@ namespace OpenUtau.App.Controls {
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
-            if (change.Property == ShowPathProperty ||
-                change.Property == TickOffsetProperty ||
-                change.Property == TrackOffsetProperty ||
-                change.Property == TickWidthProperty ||
-                change.Property == TrackHeightProperty ||
-                change.Property == BoundsProperty) {
-                if (ShowPath || change.Property == ShowPathProperty) {
-                    CoalescedInvalidate.Request(this);
-                }
+            if (change.Property == ShowPathProperty && ShowPath) {
+                InvalidateVisual();
             }
         }
 

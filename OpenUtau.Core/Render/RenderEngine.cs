@@ -12,6 +12,7 @@ using Serilog;
 namespace OpenUtau.Core.Render {
     public class Progress {
         readonly int total;
+        readonly bool silent;
         int completed = 0;
 
         // Coalesced dispatch: at most one UI post is in flight; pings that
@@ -22,18 +23,15 @@ namespace OpenUtau.Core.Render {
 
         internal bool DispatchInFlight => pending != null && !pending.IsCompleted;
 
-        public Progress(int total) {
+        /// <param name="silent">Work the user did not ask for: no progress bar.</param>
+        public Progress(int total, bool silent = false) {
             this.total = total;
+            this.silent = silent;
         }
 
         public void Complete(int n, string info) {
             Interlocked.Add(ref completed, n);
-            Notify(total <= 0 ? 0 : completed * 100.0 / total, info);
-        }
-
-        /// <summary>Update progress text without advancing the bar.</summary>
-        public void Info(string info) {
-            Notify(total <= 0 ? 0 : completed * 100.0 / total, info);
+            Notify(completed * 100.0 / total, info);
         }
 
         public void Clear() {
@@ -41,6 +39,9 @@ namespace OpenUtau.Core.Render {
         }
 
         private void Notify(double progress, string info) {
+            if (silent) {
+                return;
+            }
             lock (this) {
                 pendingProgress = progress;
                 pendingInfo = info;
@@ -121,7 +122,6 @@ namespace OpenUtau.Core.Render {
         /// per-track slot sources and the render pass publishes each finished phrase into
         /// the planner. Export passes its own throwaway planner so a long export does not
         /// clobber the live playback session.
-        /// <paramref name="applyMixFx"/> is explicit: the export dialog passes false to keep dry stems.
         /// </summary>
         public Tuple<WaveMix, List<Fader>> RenderMixdown(
                 TaskScheduler uiScheduler, ref CancellationTokenSource cancellation, bool wait, bool applyMixFx, MixPlanner planner) {
@@ -201,16 +201,14 @@ namespace OpenUtau.Core.Render {
                 RenderRequests(requests, newCancellation, playing: !wait, planner);
             });
             task.ContinueWith(task => {
-                if (task.IsFaulted && !wait) {
-                    var flatEx = task.Exception!.Flatten();
-                    var innerEx = flatEx.InnerExceptions.ToList();
-                    // A newer edit/prerender cancels this pass via Parallel.ForEach —
-                    // that is normal, not a user-facing render failure.
-                    if (innerEx.Count > 0 && innerEx.All(e => e is OperationCanceledException)) {
-                        return;
-                    }
-                    Log.Error(flatEx, "Failed to render.");
+                if (task.IsFaulted && !wait && newCancellation.IsCancellationRequested) {
+                    // Replaced by a newer pass or by another project: not the user's problem.
+                    Log.Warning(task.Exception.Flatten(), "Cancelled render failed.");
+                } else if (task.IsFaulted && !wait) {
+                    Log.Error(task.Exception.Flatten(), "Failed to render.");
                     PlaybackManager.Inst.StopPlayback();
+                    var flatEx = task.Exception.Flatten();
+                    var innerEx = flatEx.InnerExceptions.ToList();
                     if (innerEx.Count == 1 && innerEx[0] is MessageCustomizableException mce) {
                         DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(mce));
                     } else if (innerEx.Any(e => e is DllNotFoundException)) {
@@ -226,13 +224,7 @@ namespace OpenUtau.Core.Render {
                 }
             }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, uiScheduler);
             if (wait) {
-                try {
-                    task.Wait();
-                } catch (AggregateException ae) when (
-                    ae.InnerExceptions.Count > 0 &&
-                    ae.InnerExceptions.All(e => e is OperationCanceledException)) {
-                    // Export/wait path cancelled mid-render — treat as empty progress.
-                }
+                task.Wait();
             }
             // Build the final mix.  All tracks (FX-wrapped or dry) sum into
             // a single WaveMix.  Bypass-as-pointer-identity in WrapWith keeps
@@ -328,11 +320,6 @@ namespace OpenUtau.Core.Render {
                     .ToArray();
             }
             foreach (var request in requests) {
-                if (endTick != -1) {
-                    request.phrases = request.phrases
-                        .Where(phrase => phrase.end > startTick && (endTick == -1 || phrase.position < endTick))
-                        .ToArray();
-                }
                 request.phraseOffsetMs = new double[request.phrases.Length];
                 request.phraseEstimatedLengthMs = new double[request.phrases.Length];
                 for (var i = 0; i < request.phrases.Length; i++) {
@@ -341,7 +328,30 @@ namespace OpenUtau.Core.Render {
                     request.phraseEstimatedLengthMs[i] = layout.estimatedLengthMs;
                 }
             }
+            RetainCurrentWaveforms(requests);
+            if (endTick != -1) {
+                foreach (var request in requests) {
+                    var inRange = Enumerable.Range(0, request.phrases.Length)
+                        .Where(i => request.phrases[i].end > startTick && request.phrases[i].position < endTick)
+                        .ToArray();
+                    request.phrases = inRange.Select(i => request.phrases[i]).ToArray();
+                    request.phraseOffsetMs = inRange.Select(i => request.phraseOffsetMs[i]).ToArray();
+                    request.phraseEstimatedLengthMs = inRange.Select(i => request.phraseEstimatedLengthMs[i]).ToArray();
+                }
+            }
             return requests;
+        }
+
+        // Lunai: the piano roll draws phrase waveforms from PhraseWaveformCache. Runs on the whole
+        // layout, before it is cut down to the range being played, so phrases outside of the range
+        // and phrases of the other parts on a track keep their waveform.
+        private void RetainCurrentWaveforms(RenderPartRequest[] requests) {
+            bool CoversTrack(int no) =>
+                (trackNo == -1 || no == trackNo)
+                && !(Preferences.Default.SkipRenderingMutedTracks && no < project.tracks.Count && project.tracks[no].Muted);
+            PhraseWaveformCache.RetainOnly(CoversTrack, requests.SelectMany(request =>
+                request.phrases.Select((phrase, i) =>
+                    PhraseWaveformCache.Key.Of(request.trackNo, phrase.hash, request.phraseOffsetMs[i]))));
         }
 
         private void RenderRequests(
@@ -352,30 +362,26 @@ namespace OpenUtau.Core.Render {
             if (requests.Length == 0 || cancellation.IsCancellationRequested) {
                 return;
             }
-            var keepSlotsByTrack = requests
-                .GroupBy(request => request.trackNo)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.SelectMany(request => request.phrases.Select(phrase => {
-                        var layout = phrase.renderer.Layout(phrase);
-                        return (phrase.hash, layout.positionMs - layout.leadingMs);
-                    })));
-            foreach (var pair in keepSlotsByTrack) {
-                PhraseWaveformCache.RemoveStaleForTrack(pair.Key, pair.Value);
+            Interlocked.Increment(ref renderingPasses);
+            try {
+                RenderPhrases(requests, cancellation, playing, planner);
+            } finally {
+                Interlocked.Decrement(ref renderingPasses);
             }
-            foreach (var request in requests) {
-                // Play pcm lives in the planner: BeginSession already turned cached
-                // phrases into Ready slots, so nothing needs seeding here. The part flag
-                // only gates the piano-roll waveform (authoritative mix vs phrase cache).
-                request.part.SetRenderMixComplete(
-                    planner.IsPartReady(request.part, request.phrases.Select(phrase => phrase.hash)));
-            }
+        }
+
+        static int renderingPasses;
+
+        /// <summary>Whether phrases of the song are being rendered now.</summary>
+        internal static bool IsRendering => Volatile.Read(ref renderingPasses) > 0;
+
+        private void RenderPhrases(
+            RenderPartRequest[] requests,
+            CancellationTokenSource cancellation,
+            bool playing,
+            MixPlanner planner) {
             var tuples = new List<(RenderPhrase phrase, double offsetMs, double estimatedLengthMs, RenderPartRequest request)>();
             foreach (var req in requests) {
-                // Account for first load, which has no RenderPhrases.
-                if (req.phrases.Length > 0) {
-                    DocManager.Inst.PostOnUIThread(() => DocManager.Inst.ExecuteCmd(new RebuildPhraseBlocksNotification(req.part)));
-                }
                 for (int i = 0; i < req.phrases.Length; ++i) {
                     tuples.Add((req.phrases[i], req.phraseOffsetMs[i], req.phraseEstimatedLengthMs[i], req));
                 }
@@ -390,58 +396,33 @@ namespace OpenUtau.Core.Render {
                 tupleArray = OrderForPreRender(tupleArray);
             }
             var progress = new Progress(tupleArray.Sum(t => t.phrase.phones.Length));
-            // Small parallel degree: Classic/multi-phrase prerender; DiffSinger still
-            // serializes on LifecycleLock/DML, but Classic phrases overlap usefully.
-            int maxParallel = Math.Clamp(Preferences.Default.NumRenderThreads, 1, 2);
-            try {
-            Parallel.ForEach(
-                tupleArray,
-                new ParallelOptions {
-                    MaxDegreeOfParallelism = maxParallel,
-                    CancellationToken = cancellation.Token,
-                },
-                tuple => {
+            // Only full-project passes (pre-render / export) maintain the real-curve coverage
+            // invariant. Partial playback passes must not trim curves outside their tick window.
+            bool maintainCoverage = startTick == 0 && endTick == -1;
+            var coverageRanges = maintainCoverage
+                ? new Dictionary<UVoicePart, List<(int start, int end)>>()
+                : null;
+            foreach (var tuple in tupleArray) {
                 if (cancellation.IsCancellationRequested) {
-                    return;
+                    break;
                 }
                 var phrase = tuple.phrase;
                 var request = tuple.request;
-                // BeginSession already seeded Ready slots from the MixPlanner cache.
-                // Re-rendering + RegisterPcm would only RebuildAll under the playhead
-                // (extra load / crackle) while the PCM is already playable.
-                if (planner.TryGetPhrasePcm(request.part, phrase.hash, out _)) {
-                    progress.Complete(phrase.phones.Length, string.Empty);
-                    DocManager.Inst.ExecuteCmd(new PhraseRenderStateNotification(request.part, phrase, true));
-                    if (Interlocked.Increment(ref request.completedPhrases) == request.phrases.Length) {
-                        planner.MarkPartComplete(request.part, request.phrases.Select(p => p.hash));
-                        request.part.SetRenderMixComplete(true);
-                        DocManager.Inst.ExecuteCmd(new PartRenderedNotification(request.part));
-                    }
-                    return;
-                }
-                bool realCurvesPublished = false;
+                RealCurveUpdate[]? publishedUpdates = null;
                 var renderEvents = phrase.renderer.SupportsRealCurve
                     ? new RenderPhraseEvents(realCurves => {
-                        realCurvesPublished = PublishRealCurveUpdates(request.part, phrase, realCurves);
+                        publishedUpdates = PublishRealCurveUpdates(request.part, phrase, realCurves);
                     })
                     : null;
                 bool useXsy = phrase.xsy != null && phrase.xsy.Any(x => x > 0);
-                RenderResult result;
-                var layoutBefore = phrase.renderer.Layout(phrase);
-                double renderStartMs = layoutBefore.positionMs - layoutBefore.leadingMs;
-                double renderEndMs = renderStartMs + layoutBefore.estimatedLengthMs;
-                PhraseWaveformCache.MarkRendering(
-                    request.trackNo, phrase.hash, new[] { (renderStartMs, renderEndMs) });
-                try {
                 if (!useXsy) {
                     var task = phrase.renderer.Render(phrase, progress, request.trackNo, cancellation, true, renderEvents);
                     task.Wait();
                     if (cancellation.IsCancellationRequested) {
-                        PhraseWaveformCache.ClearRendering(phrase.hash);
-                        return;
+                        break;
                     }
-                    result = task.Result;
-                    planner.RegisterPcm(request.part, phrase.hash, tuple.offsetMs, tuple.estimatedLengthMs, 1, result.samples);
+                    planner.RegisterPcm(request.part, phrase.hash, tuple.offsetMs, tuple.estimatedLengthMs, 1, task.Result.samples);
+                    PutPhraseWaveform(request.trackNo, phrase.hash, tuple.offsetMs, task.Result.samples);
                 } else {
                     string xsyKey = $"{phrase.hash:x16}|" +
                         string.Join(",", phrase.phones.Select(p => $"{p.oto2?.Set}:{p.oto2?.Alias}"));
@@ -449,19 +430,16 @@ namespace OpenUtau.Core.Render {
                         var taskA = phrase.renderer.Render(phrase, progress, request.trackNo, cancellation, true, renderEvents);
                         taskA.Wait();
                         if (cancellation.IsCancellationRequested) {
-                            PhraseWaveformCache.ClearRendering(phrase.hash);
-                            return;
+                            break;
                         }
                         float[] samplesA = taskA.Result.samples;
-
                         // The secondary render runs on a separate phrase with oto2
                         // substituted, so the live phrase is never mutated.
                         var variant = RenderPhrase.BuildXsyVariant(phrase);
                         var taskB = phrase.renderer.Render(variant, progress, request.trackNo, cancellation, true);
                         taskB.Wait();
                         if (cancellation.IsCancellationRequested) {
-                            PhraseWaveformCache.ClearRendering(phrase.hash);
-                            return;
+                            break;
                         }
                         float[] samplesB = taskB.Result.samples;
 
@@ -470,7 +448,7 @@ namespace OpenUtau.Core.Render {
                         int totalSamples = Math.Max(samplesA.Length, samplesB.Length);
                         int frameCount = Math.Max(1, (totalSamples - fftSize) / hopSize + 1);
                         float[] frameRatios = new float[frameCount];
-                        int pitchStart = phrase.position - phrase.pitchLeading;
+                        int pitchStart = phrase.position - phrase.leading;
                         for (int f = 0; f < frameCount; f++) {
                             double timeMs = phrase.positionMs - phrase.leadingMs
                                 + (double)(f * hopSize) / 44100.0 * 1000.0;
@@ -489,84 +467,80 @@ namespace OpenUtau.Core.Render {
                         XsyBlendCache[xsyKey] = blended;
                     }
                     planner.RegisterPcm(request.part, phrase.hash, tuple.offsetMs, tuple.estimatedLengthMs, 1, blended);
-                    result = new RenderResult { samples = blended };
+                    PutPhraseWaveform(request.trackNo, phrase.hash, tuple.offsetMs, blended);
                 }
-                if (result.samples != null) {
-                    var layout = phrase.renderer.Layout(phrase);
-                    PhraseWaveformCache.Put(
-                        request.trackNo,
-                        phrase.hash,
-                        layout.positionMs - layout.leadingMs,
-                        result.samples,
-                        result.waveformSamples);
-                } else {
-                    PhraseWaveformCache.ClearRendering(phrase.hash);
-                }
-                } catch {
-                    PhraseWaveformCache.ClearRendering(phrase.hash);
-                    throw;
-                }
-                // Progressive waveform: coalesced; skip heavier UI while playing.
+                // Progressive waveform: coalesced to a ~10 Hz repaint rate.
                 WaveformRefresh.Request();
-                bool playing = PlaybackManager.Inst != null && PlaybackManager.Inst.PlayingMaster;
-                if (!playing) {
-                    DocManager.Inst.ExecuteCmd(new PhraseRenderedNotification(request.part, phrase, result, request.trackNo));
+                if (publishedUpdates == null) {
+                    publishedUpdates = PublishRealCurveUpdates(request.part, phrase);
                 }
-                DocManager.Inst.ExecuteCmd(new PhraseRenderStateNotification(request.part, phrase, true));
-                if (!playing && !realCurvesPublished) {
-                    PublishRealCurveUpdates(request.part, phrase);
+                if (coverageRanges != null && publishedUpdates != null) {
+                    AccumulateCoverage(coverageRanges, request.part, publishedUpdates);
                 }
-                if (Interlocked.Increment(ref request.completedPhrases) == request.phrases.Length) {
+                if (++request.completedPhrases == request.phrases.Length) {
                     planner.MarkPartComplete(request.part, request.phrases.Select(p => p.hash));
-                    request.part.SetRenderMixComplete(true);
+                    if (coverageRanges != null &&
+                        phrase.renderer.SupportsRealCurve &&
+                        coverageRanges.TryGetValue(request.part, out var ranges) &&
+                        ranges.Count > 0) {
+                        DocManager.Inst.ExecuteCmd(new RealCurveCoverageNotification(request.part, ranges));
+                    }
                     DocManager.Inst.ExecuteCmd(new PartRenderedNotification(request.part));
                 }
-            });
-            } catch (OperationCanceledException) {
-                // A newer edit cancelled this pass via CancellationToken — expected,
-                // not a render failure (VS would otherwise break on first-chance OCE).
-            } catch (AggregateException ae) when (
-                ae.InnerExceptions.Count > 0 &&
-                ae.InnerExceptions.All(e => e is OperationCanceledException)) {
             }
             progress.Clear();
             // Immediate final refresh once the pass is done.
             DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
         }
 
-        private bool PublishRealCurveUpdates(UVoicePart part, RenderPhrase phrase) {
+        private RealCurveUpdate[]? PublishRealCurveUpdates(UVoicePart part, RenderPhrase phrase) {
             if (!phrase.renderer.SupportsRealCurve) {
-                return false;
+                return null;
             }
             try {
                 var updates = RealCurveUpdater.LoadPhraseUpdates(part, phrase);
                 if (updates.Length > 0) {
                     DocManager.Inst.ExecuteCmd(new RealCurvesUpdatedNotification(part, updates));
-                    return true;
+                    return updates;
                 }
             } catch (Exception e) {
                 Log.Debug(e, "Failed to refresh rendered real curves.");
             }
-            return false;
+            return null;
         }
 
-        private bool PublishRealCurveUpdates(
+        private RealCurveUpdate[]? PublishRealCurveUpdates(
             UVoicePart part,
             RenderPhrase phrase,
             IReadOnlyList<RenderRealCurveResult> realCurves) {
             if (realCurves.Count == 0) {
-                return false;
+                return null;
             }
             try {
                 var updates = RealCurveUpdater.BuildUpdates(part, phrase, realCurves);
                 if (updates.Length > 0) {
                     DocManager.Inst.ExecuteCmd(new RealCurvesUpdatedNotification(part, updates));
-                    return true;
+                    return updates;
                 }
             } catch (Exception e) {
                 Log.Debug(e, "Failed to publish rendered real curves.");
             }
-            return false;
+            return null;
+        }
+
+        private static void AccumulateCoverage(
+            Dictionary<UVoicePart, List<(int start, int end)>> coverage,
+            UVoicePart part,
+            RealCurveUpdate[] updates) {
+            if (!coverage.TryGetValue(part, out var ranges)) {
+                ranges = new List<(int start, int end)>();
+                coverage[part] = ranges;
+            }
+            foreach (var update in updates) {
+                if (update.IsValid) {
+                    ranges.Add((update.startTick, update.endTick));
+                }
+            }
         }
 
         private (RenderPhrase phrase, double offsetMs, double estimatedLengthMs, RenderPartRequest request)[] OrderForPlayback(
@@ -611,6 +585,12 @@ namespace OpenUtau.Core.Render {
             return focusTick >= 0
                 ? RenderPriority.PreRenderDistance(phrase.position, phrase.end, focusTick)
                 : 0;
+        }
+
+        static void PutPhraseWaveform(int trackNo, ulong phraseHash, double offsetMs, float[]? samples) {
+            if (samples != null) {
+                PhraseWaveformCache.Put(trackNo, phraseHash, offsetMs, samples);
+            }
         }
 
         public static void ReleaseSourceTemp() {

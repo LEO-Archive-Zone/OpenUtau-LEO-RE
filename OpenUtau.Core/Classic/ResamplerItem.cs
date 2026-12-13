@@ -7,6 +7,7 @@ using System.Text;
 using K4os.Hash.xxHash;
 using OpenUtau.Core;
 using OpenUtau.Core.Render;
+using OpenUtau.Core.Util;
 
 namespace OpenUtau.Classic {
     public class ResamplerItem {
@@ -142,7 +143,8 @@ namespace OpenUtau.Classic {
         }
 
         ulong Hash() {
-            using (var stream = new MemoryStream()) {
+            // LEO 0.3.83: hashed as written (same bytes, same value as before), no MemoryStream.
+            using (var stream = new XxHashStream()) {
                 using (var writer = new BinaryWriter(stream)) {
                     writer.Write(resampler.ToString());
                     writer.Write(inputFile);
@@ -165,17 +167,14 @@ namespace OpenUtau.Classic {
                     writer.Write(skipOver);
 
                     writer.Write(tempo);
-                    foreach (int pitch in pitches) {
-                        writer.Write(pitch);
-                    }
+                    writer.WriteValues(pitches);
                     foreach (var curve in new[] { tension, breathiness, voicing, gender, growl }) {
                         if (curve != null) {
-                            foreach (float v in curve) {
-                                writer.Write(v);
-                            }
+                            writer.WriteValues(curve);
                         }
                     }
-                    return XXH64.DigestOf(stream.ToArray());
+                    writer.Flush();
+                    return stream.Digest();
                 }
             }
         }

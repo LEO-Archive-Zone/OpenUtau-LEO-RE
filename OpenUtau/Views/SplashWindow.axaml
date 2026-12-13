@@ -2,31 +2,39 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:c="using:OpenUtau.App.Controls"
-        mc:Ignorable="d" Width="400" Height="200"
+        mc:Ignorable="d" Width="440" Height="230"
         x:Class="OpenUtau.App.Views.SplashWindow"
         Title="SplashWindow"
         Icon="/Assets/open-utau.ico"
-        Background="{DynamicResource WorkspaceCanvasBrush}"
         CanResize="False"
         ExtendClientAreaTitleBarHeightHint="-1"
         ExtendClientAreaToDecorationsHint="True"
         WindowDecorations="BorderOnly"
+        Background="#110B33"
         WindowStartupLocation="CenterScreen">
-  <Grid ClipToBounds="True">
-    <c:LunaiBokehBackground/>
-    <c:LunaiBrandBanner/>
-    <TextBlock x:Name="StatusText"
-               Margin="16,0,16,18"
-               VerticalAlignment="Bottom"
-               HorizontalAlignment="Stretch"
-               TextAlignment="Center"
-               FontSize="11"
-               Foreground="{DynamicResource ForegroundBrushSecondary}"
-               Text=""/>
-    <ProgressBar VerticalAlignment="Bottom"
-                 HorizontalAlignment="Stretch"
-                 Height="4"
-                 IsIndeterminate="True"/>
-  </Grid>
+    <!-- OpenUtau-LEO loading screen: the night sky of the logo, always dark. -->
+    <Grid>
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#110B33"/>
+                <GradientStop Offset="0.55" Color="#2B1866"/>
+                <GradientStop Offset="1" Color="#6A2FA3"/>
+            </LinearGradientBrush>
+        </Grid.Background>
+        <!-- LEO Regulus Edition: a twinkling star field around the logo (filled in code). -->
+        <Canvas x:Name="StarField" Width="440" Height="230" IsHitTestVisible="False"
+                HorizontalAlignment="Left" VerticalAlignment="Top"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="0,0,0,8">
+            <Image Width="92" Height="92" HorizontalAlignment="Center"
+                   Source="/Assets/open-utau.ico"/>
+            <Image x:Name="LogoTypeDark" Height="34" HorizontalAlignment="Center"
+                   Source="/Assets/logotype-w.png"/>
+            <Image x:Name="LogoTypeLight" Height="34" HorizontalAlignment="Center" IsVisible="False"
+                   Source="/Assets/logotype.png"/>
+            <Image x:Name="EditionTagline" Width="114" Height="12.67" HorizontalAlignment="Center"
+                   Margin="0,-4,0,0" Source="/Assets/regulus-edition-w.png"/>
+        </StackPanel>
+        <ProgressBar VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MinHeight="4" Height="4"
+                     IsIndeterminate="True" Background="#22FFFFFF" Foreground="#FFB86B"/>
+    </Grid>
 </Window>

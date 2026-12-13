@@ -5,12 +5,17 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using OpenUtau.Core.Ustx;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
+    /// <summary>LEO: what a track header's activity dot shows.</summary>
+    public enum TrackActivity { Hidden, Still, Pulse }
+
     public partial class TrackHeader : UserControl, IDisposable {
         public static readonly DirectProperty<TrackHeader, double> TrackHeightProperty =
             AvaloniaProperty.RegisterDirect<TrackHeader, double>(
@@ -57,8 +62,23 @@ namespace OpenUtau.App.Controls {
         public TrackHeader() {
             InitializeComponent();
             Width = ViewConstants.TrackHeaderBaseWidth;
+            SingersMenu.ContainerPrepared += OnSingersMenuContainerPrepared;
             PhonemizersMenu.ContainerPrepared += OnPhonemizersMenuContainerPrepared;
             SyncAvatarChromeSize();
+        }
+
+        void OnSingersMenuContainerPrepared(object? sender, ContainerPreparedEventArgs e) {
+            if (e.Container is not MenuItem menuItem) {
+                return;
+            }
+            switch (menuItem.DataContext) {
+                case SingerMenuItemViewModel:
+                    menuItem.Classes.Set("singerMenuItem", true);
+                    break;
+                case MenuSeparatorViewModel:
+                    menuItem.Classes.Set("singerMenuSpacer", true);
+                    break;
+            }
         }
 
         void OnPhonemizersMenuContainerPrepared(object? sender, ContainerPreparedEventArgs e) {
@@ -96,8 +116,54 @@ namespace OpenUtau.App.Controls {
             if (ViewModel != null) {
                 unbinds.Add(ViewModel.WhenAnyValue(x => x.IsTrackSettingsVisible)
                     .Subscribe(_ => RefreshChipLayout()));
+                // LEO: the selected card glows over its neighbours, so draw it on top.
+                unbinds.Add(ViewModel.WhenAnyValue(x => x.IsSelected)
+                    .Subscribe(selected => ZIndex = selected ? 5 : 0));
+                unbinds.Add(ViewModel.WhenAnyValue(x => x.TrackAccentColor)
+                    .Subscribe(accent => ActivityDotHalo.Fill = new RadialGradientBrush {
+                        GradientStops = {
+                            new GradientStop(Color.FromArgb(230, accent.Color.R, accent.Color.G, accent.Color.B), 0),
+                            new GradientStop(Color.FromArgb(90, accent.Color.R, accent.Color.G, accent.Color.B), 0.45),
+                            new GradientStop(Color.FromArgb(0, accent.Color.R, accent.Color.G, accent.Color.B), 1),
+                        },
+                    }));
             }
             SetPosition();
+        }
+
+        TrackActivity activityState = TrackActivity.Hidden;
+
+        /// <summary>
+        /// LEO activity dot. <paramref name="phase"/> runs 0..1 over one pulse and is shared by all
+        /// tracks so every dot breathes in step.
+        /// </summary>
+        public void SetActivity(TrackActivity state, double phase) {
+            if (state != activityState) {
+                activityState = state;
+                ActivityDot.IsVisible = state != TrackActivity.Hidden;
+                if (state != TrackActivity.Pulse) {
+                    ActivityDotHalo.Opacity = 0;
+                    ActivityDotCore.Opacity = 1;
+                }
+            }
+            if (state == TrackActivity.Pulse) {
+                // Soft breathing: the halo grows and fades while the core dims slightly.
+                double p = 0.5 - 0.5 * Math.Cos(2 * Math.PI * phase);
+                ActivityDotHalo.Opacity = 0.85 * (1 - p) + 0.15;
+                double scale = 0.45 + 0.55 * p;
+                ActivityDotHalo.RenderTransform = new ScaleTransform(scale, scale);
+                ActivityDotCore.Opacity = 1 - 0.35 * p;
+            }
+        }
+
+        public TrackActivity ActivityState => activityState;
+
+        void AvatarTileTapped(object? sender, TappedEventArgs args) {
+            // LEO: an empty track's microphone tile opens the singer picker.
+            if (ViewModel?.ShowMicAvatar == true && sender is Control anchor) {
+                args.Handled = true;
+                ShowSingerFlyout(anchor);
+            }
         }
 
         internal void RefreshChipLayout() {
@@ -106,15 +172,17 @@ namespace OpenUtau.App.Controls {
                 return;
             }
 
+            const int muteRow = 0;
+            const int soloRow = 1;
+            const int fxRow = 2;
+            const int settingsRow = 3;
+
             bool settingsVisible = ViewModel?.IsTrackSettingsVisible == true;
-            // 24px chip + 1+1 margin; use a conservative step so reflow happens before overlap.
             double chipStep = ViewConstants.TrackHeaderChipStep;
-            double height = TrackHeight > 0 ? TrackHeight : Height;
-            double availableHeight = Math.Max(chipStep, height - 2);
-            int maxRows = Math.Max(1, (int)Math.Floor(availableHeight / chipStep));
-            // Settings in the chip column only when a full vertical stack still fits.
-            int stackedChipCount = settingsVisible ? 4 : 3;
-            bool settingsBesideSolo = settingsVisible && maxRows < stackedChipCount;
+            double availableHeight = Math.Max(chipStep, TrackHeight - 2);
+            int maxRows = Math.Max(1, (int)(availableHeight / chipStep));
+            int requiredRows = settingsVisible ? 4 : 3;
+            bool settingsBesideSolo = settingsVisible && maxRows < requiredRows;
 
             SettingsInlineChip.IsVisible = settingsBesideSolo;
             SettingsChip.IsVisible = settingsVisible && !settingsBesideSolo;
@@ -123,19 +191,31 @@ namespace OpenUtau.App.Controls {
                 : new Thickness(0);
             SettingsInlineChip.Margin = new Thickness(0, ViewConstants.TrackSettingsInlineTop, 0, 0);
 
-            // Place mute / solo / fx (and settings when in-column) top-to-bottom, then next column.
-            var chips = new List<Control> { MuteChip, SoloChip, FxChip };
-            if (settingsVisible && !settingsBesideSolo) {
-                chips.Add(SettingsChip);
+            Grid.SetRow(MuteChip, muteRow);
+            Grid.SetColumn(MuteChip, 0);
+            Grid.SetRow(SoloChip, soloRow);
+            Grid.SetColumn(SoloChip, 0);
+
+            if (!settingsBesideSolo && settingsVisible) {
+                Grid.SetRow(SettingsChip, settingsRow);
+                Grid.SetColumn(SettingsChip, 0);
             }
 
             int overflowColumns = 0;
-            for (int i = 0; i < chips.Count; i++) {
-                int row = i % maxRows;
-                int col = i / maxRows;
-                Grid.SetRow(chips[i], row);
-                Grid.SetColumn(chips[i], col);
-                overflowColumns = Math.Max(overflowColumns, col);
+            if (maxRows < 2) {
+                int col = 1;
+                Grid.SetRow(SoloChip, 0);
+                Grid.SetColumn(SoloChip, col++);
+                Grid.SetRow(FxChip, 0);
+                Grid.SetColumn(FxChip, col);
+                overflowColumns = col;
+            } else if (maxRows < 3) {
+                Grid.SetRow(FxChip, soloRow);
+                Grid.SetColumn(FxChip, 1);
+                overflowColumns = 1;
+            } else {
+                Grid.SetRow(FxChip, fxRow);
+                Grid.SetColumn(FxChip, 0);
             }
 
             double extraWidth = overflowColumns * chipStep;
@@ -154,7 +234,7 @@ namespace OpenUtau.App.Controls {
             if (AvatarChrome is null) {
                 return;
             }
-            const double verticalInset = 2; // outer header margin top + bottom
+            const double verticalInset = 2 + 6; // outer header margin + LEO avatar inset (3 each side)
             double cap = ViewConstants.TrackHeightMax - verticalInset;
             double h = TrackHeight;
             double available = h > 0 ? h - verticalInset : cap;
@@ -162,6 +242,8 @@ namespace OpenUtau.App.Controls {
             AvatarChrome.Width = side;
             AvatarChrome.Height = side;
         }
+
+        internal void RefreshPosition() => SetPosition();
 
         private void SetPosition() {
             Canvas.SetLeft(this, 0);
@@ -178,6 +260,38 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             SelectTrackFromPointer(args);
+            // LEO: a plain left press on an empty spot may become a drag to reorder the track.
+            pendingDrag = canvas != null && track != null
+                && args.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+                && args.KeyModifiers == KeyModifiers.None;
+            if (pendingDrag) {
+                pendingDragStartY = args.GetPosition(canvas).Y;
+                pendingDragGrabY = args.GetPosition(this).Y;
+            }
+        }
+
+        bool pendingDrag;
+        double pendingDragStartY;
+        double pendingDragGrabY;
+        const double HeaderDragThreshold = 4;
+
+        void HeaderPointerMoved(object? sender, PointerEventArgs args) {
+            if (!pendingDrag || canvas == null || track == null) {
+                return;
+            }
+            if (!args.GetCurrentPoint(this).Properties.IsLeftButtonPressed) {
+                pendingDrag = false;
+                return;
+            }
+            if (Math.Abs(args.GetPosition(canvas).Y - pendingDragStartY) < HeaderDragThreshold) {
+                return;
+            }
+            pendingDrag = false;
+            canvas.BeginTrackReorderFromHeader(track, this, pendingDragStartY, pendingDragGrabY, args);
+        }
+
+        void HeaderPointerReleased(object? sender, PointerReleasedEventArgs args) {
+            pendingDrag = false;
         }
 
         void SelectTrackFromPointer(PointerEventArgs args) {
@@ -208,6 +322,7 @@ namespace OpenUtau.App.Controls {
             args.Handled = true;
         }
 
+        // 2.1.577: the singer picker (from Lunai 15.11.26) replaces Lunai 0.2.1's singer menu.
         void SingerButtonClicked(object sender, RoutedEventArgs args) {
             args.Handled = true;
             ShowSingerFlyout(sender);
@@ -219,16 +334,10 @@ namespace OpenUtau.App.Controls {
         }
 
         void ShowSingerFlyout(object sender) {
-            if (ViewModel == null) {
+            if (ViewModel == null || sender is not Control anchor) {
                 return;
             }
             try {
-                Control anchor = SingerButton;
-                if (sender != SingerButton) {
-                    // Opened from the "⋯" flyout: close it and anchor to its button instead of stacking flyouts.
-                    MoreButton.Flyout?.Hide();
-                    anchor = MoreButton;
-                }
                 var viewModel = new SingerFlyoutViewModel(
                     () => ViewModel.Singer,
                     ViewModel.SelectSingerCommand,
@@ -288,18 +397,14 @@ namespace OpenUtau.App.Controls {
             args.Handled = true;
         }
 
-        async void TrackSettingsButtonClicked(object sender, RoutedEventArgs args) {
-            args.Handled = true;
+        void TrackSettingsButtonClicked(object sender, RoutedEventArgs args) {
             if (track?.Singer is not { Found: true, SingerType: USingerType.Classic }) {
                 return;
             }
-            try {
-                if (TopLevel.GetTopLevel(this) is Window window) {
-                    var dialog = new Views.TrackSettingsDialog(track);
-                    await dialog.ShowDialog(window);
-                }
-            } catch (Exception e) {
-                DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(e));
+            // Avalonia 12: VisualRoot is no longer the Window; ask for the TopLevel instead.
+            if (TopLevel.GetTopLevel(this) is Window window) {
+                var dialog = new Views.TrackSettingsDialog(track);
+                dialog.ShowDialog(window);
             }
         }
 
@@ -308,6 +413,7 @@ namespace OpenUtau.App.Controls {
                 ActivateVolumeOrPanTextBox(
                     VolumeTextBox, string.Format("{0:0.0}", ViewModel.Volume));
                 args.Handled = true;
+                args.Pointer.Capture(sender as IInputElement);
             }
         }
         void PanPointerPressed(object sender, PointerPressedEventArgs args) {
@@ -342,8 +448,6 @@ namespace OpenUtau.App.Controls {
             textBox.IsEnabled = true;
             textBox.IsVisible = true;
             textBox.Focus();
-            // The caret would otherwise sit before the old value, so typing inserted into it.
-            textBox.SelectAll();
         }
         private void FinishVolumeOrPanInput(object sender, bool commit) {
             if (sender == VolumeTextBox) {
@@ -362,12 +466,13 @@ namespace OpenUtau.App.Controls {
                 PanTextBox.IsVisible = false;
                 PanTextBox.IsEnabled = false;
                 if (commit && double.TryParse(PanTextBox.Text, out var pan) && ViewModel != null) {
-                    ViewModel.Pan = Math.Clamp(pan, PanSlider.Minimum, PanSlider.Maximum);
+                    ViewModel.Pan = Math.Clamp(pan, PanKnob.Minimum, PanKnob.Maximum);
                 }
             }
         }
 
         public void Dispose() {
+            SingersMenu.ContainerPrepared -= OnSingersMenuContainerPrepared;
             unbinds.ForEach(u => u.Dispose());
             unbinds.Clear();
         }

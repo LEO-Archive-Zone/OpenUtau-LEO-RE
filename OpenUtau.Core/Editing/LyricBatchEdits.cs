@@ -2,7 +2,10 @@
 using System.Linq;
 using System.Text.RegularExpressions;
 using OpenUtau.Api;
+using OpenUtau.Core.Format.MusicXMLSchema;
 using OpenUtau.Core.Ustx;
+using Serilog;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 
 namespace OpenUtau.Core.Editing {
@@ -43,7 +46,7 @@ namespace OpenUtau.Core.Editing {
     public class HiraganaToRomaji : SingleNoteLyricEdit {
         public override string Name => "pianoroll.menu.lyrics.hiraganatoromaji";
         protected override string Transform(string lyric) {
-            return WanaKana.ToRomaji(lyric);
+            return KanaRomaji.ToRomaji(lyric);
         }
     }
 
@@ -152,6 +155,7 @@ namespace OpenUtau.Core.Editing {
         public virtual string Name => name;
         private string name;
         static readonly Regex phoneticHintPattern = new Regex(@"\[(.*)\]");
+        static readonly List<string> ignoreList = new List<string>(new string[] {"R", "br", "AP", "SP", "cl", "息", "吸"});
 
         public AddPhoneticHints() {
             name = "pianoroll.menu.lyrics.addphonetichints";
@@ -160,36 +164,41 @@ namespace OpenUtau.Core.Editing {
         public void Run(UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager) {
             var notes = selectedNotes.Count > 0 ? selectedNotes.ToArray() : part.notes.ToArray();
             if (notes.Length == 0) {
-                return;
+                return; // make no edits if no notes exist
             }
+            //string lyric = notes[0].lyric + "[ka]";
             var track = project.tracks[part.trackNo];
             var phonemizer = track.Phonemizer;
-            if (phonemizer == null) {
-                return;
-            }
+            if (phonemizer == null) return;
+
 
             docManager.StartUndoGroup("command.batch.lyric", true);
             foreach (var note in notes) {
-                if (phoneticHintPattern.IsMatch(note.lyric) || note.lyric.StartsWith("+")) {
+                if (phoneticHintPattern.IsMatch(note.lyric) || note.lyric.StartsWith("+")) { // break out of loop for notes with hint
                     continue;
                 }
 
+                // note.tone = -1; prevent tone from interfering from phonemizer output.
                 var constructNote = note.ToPhonemizerNote(track, part);
+                // reconstruct Note so that we can isolate response from phonemizer.
 
                 if (phonemizer is IG2pSymbols sym) {
                     var phonemeList = sym.GetSymbols(constructNote);
-                    if (phonemeList == null || phonemeList.Length == 0) {
-                        continue;
-                    }
                     string lyric = note.lyric + " [" + string.Join(" ", phonemeList) + "]";
+                    if (lyric == "[]") {
+                        lyric = note.lyric;
+                    }
                     docManager.ExecuteCmd(new ChangeNoteLyricCommand(part, note, lyric));
                 } else {
-                    // Fallback: for phonemizers without G2P symbols, append the last
-                    // raw phoneme as a hint (and split on earlier phoneme boundaries).
+
+                    // fallback behaviour given phonemizer is neither SBP not PBP instance.
+                    // splits the note at each phoneme boundary and assigns the phonemizer's
+                    // original (unoverridden) alias to the resulting note as its lyric.
+
                     var phonemeList = part.phonemes
-                        .Where(p => note.phonemeIndexes.Contains(p.index) && p.position >= note.position && p.position < (note.position + note.duration))
-                        .OrderBy(p => p.position)
-                        .ToList();
+                    .Where(p => note.phonemeIndexes.Contains(p.index) && p.position >= note.position && p.position < (note.position + note.duration))
+                    .OrderBy(p => p.position)
+                    .ToList();
 
                     if (phonemeList.Count == 0) {
                         continue;
@@ -214,7 +223,10 @@ namespace OpenUtau.Core.Editing {
             }
 
             docManager.EndUndoGroup();
+
+
         }
+
     }
 
     public class RemovePhoneticHint : SingleNoteLyricEdit {
@@ -255,6 +267,7 @@ namespace OpenUtau.Core.Editing {
     public class InsertSlur : BatchEdit{
         public virtual string Name => name;
         private string name;
+        
 
         public InsertSlur() {
             name = "pianoroll.menu.lyrics.insertslur";

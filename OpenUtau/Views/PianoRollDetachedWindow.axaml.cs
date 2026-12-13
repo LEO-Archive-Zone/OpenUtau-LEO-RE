@@ -33,6 +33,7 @@ namespace OpenUtau.App.Views {
             Width = ws.Width;
             Height = ws.Height;
             WindowState = (WindowState)ws.State;
+            WindowState = (WindowState)Preferences.Default.PianorollWindowSize.State;
 
             notificationManager = new WindowNotificationManager(this) {
                 Position = NotificationPosition.BottomCenter,

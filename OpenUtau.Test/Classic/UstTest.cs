@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -48,6 +48,58 @@ namespace OpenUtau.Classic {
             }
         }
 
+
+        static UVoicePart LoadText(string ust) {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            using var reader = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(ust)), Encoding.UTF8);
+            var project = Ust.Load(reader, "test.ust");
+            project.AfterLoad();
+            project.ValidateFull();
+            return (UVoicePart)project.parts[0];
+        }
+
+        const string mode1Ust = @"
+[#SETTING]
+Tempo=120.00
+{0}
+[#0000]
+Length=480
+Lyric=a
+NoteNum=60
+PBType=5
+PitchBend=-200,-100,0,50
+[#0001]
+Length=480
+Lyric=i
+NoteNum=64
+PBType=5
+PBStart=-20.0
+Piches=-400,-400,-200,-100,10,10
+[#0002]
+Length=480
+Lyric=u
+NoteNum=62
+[#TRACKEND]
+";
+
+        [Fact]
+        public void Mode1PitchBecomesPitd() {
+            var part = LoadText(string.Format(mode1Ust, "Mode2=False"));
+            var curve = part.curves.Single(c => c.abbr == "pitd");
+            Assert.Equal(new[] { -200, -100, 0, 50, 0, 0 }, Enumerable.Range(0, 6).Select(i => curve.Sample(i * 5)));
+            // 20 ms are 20 ticks: there the note before still sounds, 4 semitones lower.
+            Assert.Equal(0, curve.Sample(455));
+            Assert.Equal(new[] { 0, 0, 200, 300 }, Enumerable.Range(0, 4).Select(i => curve.Sample(460 + i * 5)));
+            Assert.Equal(new[] { 10, 10, 0 }, Enumerable.Range(0, 3).Select(i => curve.Sample(480 + i * 5)));
+            // The slide is drawn, so the notes don't slide on their own. Notes without one keep theirs.
+            Assert.All(part.notes.Take(2), note => Assert.All(note.pitch.data, p => Assert.Equal(0, p.Y)));
+            Assert.Contains(part.notes.Last().pitch.data, p => p.Y != 0);
+        }
+
+        [Fact]
+        public void Mode2FilesIgnoreMode1Pitch() {
+            Assert.DoesNotContain(LoadText(string.Format(mode1Ust, "Mode2=True")).curves, c => c.abbr == "pitd");
+        }
 
         [Fact]
         public void EqualInLyric() {

@@ -127,8 +127,7 @@ namespace OpenUtau.Core.Editing {
                 }
                 else{
                     var selectedTickRanges = SelectionUtils.SelectedTickRanges(part, notes);
-                    int defaultValue = ExpressionDefaultResolver.GetEffectiveDefaultInt(
-                        project, project.tracks[part.trackNo], abbr);
+                    int defaultValue = (int)part.curves.First(c => c.abbr == abbr).descriptor.CustomDefaultValue;
                     foreach(var range in selectedTickRanges){
                         docManager.ExecuteCmd(new PasteCurveCommand(project, part, Format.Ustx.PITD,
                             range.start, defaultValue,
@@ -287,8 +286,7 @@ namespace OpenUtau.Core.Editing {
                 }
                 else{
                     var selectedTickRanges = SelectionUtils.SelectedTickRanges(part, notes);
-                    int defaultValue = ExpressionDefaultResolver.GetEffectiveDefaultInt(
-                        project, project.tracks[part.trackNo], abbr);
+                    int defaultValue = (int)part.curves.First(c => c.abbr == abbr).descriptor.CustomDefaultValue;
                     foreach(var range in selectedTickRanges){
                         docManager.ExecuteCmd(new PasteCurveCommand(project, part, abbr,
                             range.start, defaultValue,

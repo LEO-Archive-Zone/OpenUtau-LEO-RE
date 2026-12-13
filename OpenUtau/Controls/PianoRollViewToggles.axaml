@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl x:CompileBindings="False" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:OpenUtau.App.Controls"
              x:Class="OpenUtau.App.Controls.PianoRollViewToggles">
@@ -69,7 +69,6 @@
   <Grid RowDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ClipToBounds="False">
     <Grid Grid.Row="0" ClipToBounds="False">
       <ScrollViewer x:Name="MainTogglesScroll"
-                    Classes="noOverlayScroll"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Hidden"
                     AllowAutoHide="False"

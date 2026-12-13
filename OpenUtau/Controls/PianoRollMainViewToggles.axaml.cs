@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
+using OpenUtau.App.ViewModels;
 
 namespace OpenUtau.App.Controls {
     public partial class PianoRollMainViewToggles : UserControl {
@@ -33,6 +36,21 @@ namespace OpenUtau.App.Controls {
 
         public PianoRollMainViewToggles() {
             InitializeComponent();
+        }
+
+        void OnCurveFollowMenu(object sender, RoutedEventArgs args) {
+            if (DataContext is PianoRollViewModel vm) {
+                // The button only opens the menu: it stays lit while curves follow.
+                CurveFollowToggle.SetCurrentValue(ToggleButton.IsCheckedProperty, vm.AppearancePreferences.CurveFollowOn);
+            }
+            FlyoutBase.ShowAttachedFlyout(CurveFollowToggle);
+        }
+
+        void OnCurveFollow(object sender, RoutedEventArgs args) {
+            if (sender is MenuItem menu && int.TryParse(menu.Tag?.ToString(), out int follow)
+                && DataContext is PianoRollViewModel vm) {
+                vm.AppearancePreferences.CurveFollow = follow;
+            }
         }
     }
 }

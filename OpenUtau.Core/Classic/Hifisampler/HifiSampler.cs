@@ -49,7 +49,7 @@ namespace OpenUtau.Classic.Hifisampler {
             float[] wave;
             using (var waveStream = Wave.OpenFile(inputFile)) {
                 // GetSamples resamples to 44.1 kHz, as WorldlineResampler reads its input.
-                wave = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                wave = Wave.GetMonoSamples(waveStream);
             }
             if (wave.Length == 0) {
                 throw new Exception($"Empty samples in {inputFile}.");
@@ -65,14 +65,6 @@ namespace OpenUtau.Classic.Hifisampler {
                 () => Worldline.SourceF0(inputFile, wave, Worldline.InitAnalysisConfig(config.SampleRate, HifiRdTension.Hop, 2048))
                     ?? throw new Exception($"Failed to analyze the f0 of {inputFile}."));
             var melRender = timing.RenderMel(features.Mel);
-            var times = timing.SourceTimes();
-            var rng = new RandomNormalDistribution();
-
-            for (int j = 0; j < times.Length - 1; j++) {
-                for (int i = 0; i < melRender[j].Length; i++) {
-                    if (times[j + 1] - times[j] <= 0.5 * timing.Thop) melRender[j][i] += rng.Next() * 0.1f;
-                }
-            }
 
             var t = new double[melRender.Length];
             for (int i = 0; i < t.Length; i++) {
@@ -97,36 +89,6 @@ namespace OpenUtau.Classic.Hifisampler {
 
             return HifiPostProcess.Apply(render, features.Scale, flags, config, pitchRender, t,
                 timing.NewStart, timing.NewEnd, timing.LengthReq, volume, growl, tempo, wavMax, VoicedRatio);
-        }
-    }
-
-    /// <summary>
-    /// RNG with a normal distribution using Marsaglia polar method
-    /// https://en.wikipedia.org/wiki/Marsaglia_polar_method
-    /// </summary>
-    internal sealed class RandomNormalDistribution {
-        private readonly Random rng = new();
-        private double spare;
-        private bool hasSpare;
-
-        public float Next() {
-            if (hasSpare) {
-                hasSpare = false;
-                return (float) spare;
-            } else {
-                double u, v, s;
-                do {
-                    u = rng.NextDouble() * 2.0 - 1.0;
-                    v = rng.NextDouble() * 2.0 - 1.0;
-                    s = u * u + v * v;
-                } while (s is >= 1.0 or 0.0);
-
-                s = Math.Sqrt(-2.0 * Math.Log(s) / s);
-
-                spare = v * s;
-                hasSpare = true;
-                return (float) (u * s);
-            }
         }
     }
 

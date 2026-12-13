@@ -4,6 +4,7 @@ using System.Reactive.Linq;
 using Avalonia.Media;
 using OpenUtau.Colors;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels;

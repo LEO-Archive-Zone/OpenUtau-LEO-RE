@@ -154,11 +154,6 @@ namespace OpenUtau.Api {
         public string Language { get; set; }
         internal Exception? SetUpException { get; set; }
 
-        /// <summary>
-        /// Identifies the phonemizer in projects, singer configs and preferences. See <see cref="PhonemizerFactory.Id"/>.
-        /// </summary>
-        public virtual string Id => GetType().FullName;
-
         protected double bpm;
         protected TimeAxis timeAxis;
 
@@ -250,12 +245,6 @@ namespace OpenUtau.Api {
             return result;
         }
 
-        /// <summary>
-        /// Lunai: kept for SyllableBasedPhonemizer test-safe YAML loading (avoids rewriting Plugins/*.yaml under parallel tests).
-        /// Upstream removed this after making SetSinger synchronous.
-        /// </summary>
-        public bool Testing { get; set; } = false;
-
         [Obsolete("No-op. Load synchronously in SetSinger; phonemizer methods run on a single thread and OpenUtau reports progress itself.")]
         protected void OnAsyncInitStarted() { }
 
@@ -274,8 +263,8 @@ namespace OpenUtau.Api {
 
         public double GetParentConsonantStretchRatio() {
             if (project != null && track != null) {
-                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.VEL, out _)) {
-                    return Math.Pow(2, 1.0 - OpenUtau.Core.Util.ExpressionDefaultResolver.GetEffectiveDefault(project, track, Core.Format.Ustx.VEL) / 100.0);
+                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.VEL, out var trackVEL)) {
+                    return Math.Pow(2, 1.0 - trackVEL.CustomDefaultValue / 100.0);
                 }
             }
             return 1;
@@ -283,8 +272,8 @@ namespace OpenUtau.Api {
 
         public int GetParentToneShift() {
             if (project != null && track != null) {
-                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.SHFT, out _)) {
-                    return (int)OpenUtau.Core.Util.ExpressionDefaultResolver.GetEffectiveDefault(project, track, Core.Format.Ustx.SHFT);
+                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.SHFT, out var trackTS)) {
+                    return (int)trackTS.CustomDefaultValue;
                 }
             }
             return 0;
@@ -292,10 +281,9 @@ namespace OpenUtau.Api {
 
         public int? GetParentAlternate() {
             if (project != null && track != null) {
-                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.ALT, out _)) {
-                    float value = OpenUtau.Core.Util.ExpressionDefaultResolver.GetEffectiveDefault(project, track, Core.Format.Ustx.ALT);
-                    if (value != 0) {
-                        return (int)value;
+                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.ALT, out var trackAlt)) {
+                    if (trackAlt.CustomDefaultValue != 0) {
+                        return (int)trackAlt.CustomDefaultValue;
                     }
                 }
             }
@@ -304,11 +292,10 @@ namespace OpenUtau.Api {
 
         public string GetParentVoiceColor() {
             if (project != null && track != null) {
-                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.CLR, out _) &&
-                    track.VoiceColorExp?.options != null) {
-                    int index = (int)OpenUtau.Core.Util.ExpressionDefaultResolver.GetEffectiveDefault(project, track, Core.Format.Ustx.CLR);
-                    if (index >= 0 && index < track.VoiceColorExp.options.Length) {
-                        return track.VoiceColorExp.options[index];
+                if (track.TryGetExpDescriptor(project, Core.Format.Ustx.CLR, out var trackCLR) && trackCLR.options != null) {
+                    int index = (int)trackCLR.CustomDefaultValue;
+                    if (index >= 0 && index < trackCLR.options.Length) {
+                        return trackCLR.options[index] ?? string.Empty;
                     }
                 }
             }

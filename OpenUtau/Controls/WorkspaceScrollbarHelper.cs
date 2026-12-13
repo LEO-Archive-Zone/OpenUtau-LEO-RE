@@ -14,83 +14,15 @@ namespace OpenUtau.App.Controls {
         public const double OverlayThumbThickness = 8;
         public const double OverlayBarThickness = 10;
 
-        /// <summary>
-        /// Opt out of automatic overlay styling (sync-only viewports, custom sibling bars).
-        /// </summary>
-        public const string NoOverlayScrollClass = "noOverlayScroll";
-
         /// <summary>Classic dedicated-track scrollbars are disabled; overlay mode is always used.</summary>
         public static bool UseClassicScrollbars => false;
-
-        static bool classHandlersRegistered;
 
         sealed class DockPanelScrollTag {
             public bool Classic;
         }
 
         public static bool IsInVisualTree(Control? control) =>
-            control != null && control.IsAttachedToVisualTree();
-
-        /// <summary>
-        /// Register once at app start so plain ScrollViewers get overlay thumbs
-        /// (same look as DiffSinger / piano-roll dock panels), unless opted out.
-        /// </summary>
-        public static void RegisterClassHandlers() {
-            if (classHandlersRegistered) {
-                return;
-            }
-            classHandlersRegistered = true;
-            ScrollViewer.LoadedEvent.AddClassHandler<ScrollViewer>((sv, _) => {
-                TryApplyDefaultOverlay(sv);
-            });
-        }
-
-        /// <summary>
-        /// Promote a ScrollViewer to Lunai overlay scrollbars when safe.
-        /// Skips hidden/disabled sync viewports and <see cref="NoOverlayScrollClass"/>.
-        /// </summary>
-        public static void TryApplyDefaultOverlay(ScrollViewer scrollViewer) {
-            if (scrollViewer == null || !ShouldAutoApplyOverlay(scrollViewer)) {
-                return;
-            }
-            // TextBox/ComboBox/ListBox internals: overlay thumb only — do not mark
-            // workspaceScroll so SmoothScrollViewer won't treat them as nested panels.
-            if (!IsEmbeddedChromeScroll(scrollViewer)
-                && !scrollViewer.Classes.Contains("workspaceScroll")) {
-                scrollViewer.Classes.Add("workspaceScroll");
-            }
-            scrollViewer.AllowAutoHide = false;
-            ApplyScrollViewer(scrollViewer, UseClassicScrollbars);
-        }
-
-        static bool ShouldAutoApplyOverlay(ScrollViewer scrollViewer) {
-            if (scrollViewer.Classes.Contains(NoOverlayScrollClass)) {
-                return false;
-            }
-            // Hidden vertical bar: sync-only viewport or custom sibling ScrollBar.
-            if (scrollViewer.VerticalScrollBarVisibility == ScrollBarVisibility.Hidden) {
-                return false;
-            }
-            // No interactive bars at all (e.g. ExpSelector popup with Disabled/Disabled).
-            if (scrollViewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled
-                && scrollViewer.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled) {
-                return false;
-            }
-            return true;
-        }
-
-        static bool IsEmbeddedChromeScroll(ScrollViewer scrollViewer) {
-            for (Visual? p = scrollViewer.GetVisualParent(); p != null; p = p.GetVisualParent()) {
-                if (p is TextBox or ComboBox or ListBox or AutoCompleteBox or DataGrid or TreeView) {
-                    return true;
-                }
-                // Stop at the nearest outer ScrollViewer (panel scroller).
-                if (p is ScrollViewer) {
-                    break;
-                }
-            }
-            return false;
-        }
+            control != null && TopLevel.GetTopLevel(control) != null;
 
         public static void ApplyHorizontalScrollBar(ScrollBar bar, bool classic) {
             if (!IsInVisualTree(bar)) {
@@ -112,6 +44,37 @@ namespace OpenUtau.App.Controls {
                 bar.Width = double.NaN;
                 bar.Height = OverlayBarThickness;
                 bar.ZIndex = 350;
+            }
+        }
+
+        /// <summary>
+        /// LEO: keeps the vertical zoom control (ViewScaler) visible. It sits in the scrollbar
+        /// column, which is 0 wide with overlay scrollbars, so there it moves to the right end
+        /// of the content column instead.
+        /// </summary>
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, IDisposable> scalerBackings = new();
+
+        public static void ApplyViewScalerHost(Control? host, bool classic) {
+            if (host == null) {
+                return;
+            }
+            Grid.SetColumn(host, classic ? 2 : 1);
+            host.HorizontalAlignment = classic ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            host.Margin = classic ? new Thickness(0) : new Thickness(0, 0, 3, 0);
+            host.ZIndex = 450;
+            if (host is Border border) {
+                // Over the timeline it needs a small backing so bar numbers don't show through.
+                if (scalerBackings.TryGetValue(border, out var old)) {
+                    old.Dispose();
+                    scalerBackings.Remove(border);
+                }
+                if (classic) {
+                    border.Background = Avalonia.Media.Brushes.Transparent;
+                } else {
+                    scalerBackings.Add(border, border.Bind(Border.BackgroundProperty,
+                        border.GetResourceObservable("SystemControlBackgroundAltHighBrush")));
+                }
+                border.CornerRadius = new CornerRadius(classic ? 0 : 4);
             }
         }
 
@@ -141,30 +104,18 @@ namespace OpenUtau.App.Controls {
         }
 
         public static void ApplyScrollViewer(ScrollViewer scrollViewer, bool classic) {
-            // Always mark overlay up front so the first paint is not classic, even when the
-            // viewer is not in the visual tree yet (e.g. flyout content before ShowAt).
-            scrollViewer.Classes.Set("overlay", !classic);
-            SmoothScrollViewer.Attach(scrollViewer);
             if (!IsInVisualTree(scrollViewer)) {
-                void onAttached(object? s, VisualTreeAttachmentEventArgs e) {
-                    scrollViewer.AttachedToVisualTree -= onAttached;
-                    ApplyScrollViewer(scrollViewer, classic);
-                }
-                scrollViewer.AttachedToVisualTree += onAttached;
                 return;
             }
+            scrollViewer.Classes.Set("overlay", !classic);
 
             void apply() {
                 ApplyDockPanelScrollLayout(scrollViewer, classic);
                 foreach (var bar in scrollViewer.GetVisualDescendants().OfType<ScrollBar>()) {
-                    if (bar.Orientation == Orientation.Horizontal) {
-                        ApplyHorizontalScrollBar(bar, classic);
-                    } else {
-                        ApplyVerticalScrollBar(bar, classic, scrollViewer);
-                    }
+                    ApplyVerticalScrollBar(bar, classic, scrollViewer);
                 }
                 Dispatcher.UIThread.Post(
-                    () => UpdateDockPanelContentInsets(scrollViewer, classic),
+                    () => UpdateDockPanelContentRightMargin(scrollViewer, classic),
                     DispatcherPriority.Loaded);
             }
 
@@ -186,7 +137,7 @@ namespace OpenUtau.App.Controls {
             }
             content.HorizontalAlignment = HorizontalAlignment.Stretch;
             WireDockPanelScrollInset(scrollViewer, classic);
-            UpdateDockPanelContentInsets(scrollViewer, classic);
+            UpdateDockPanelContentRightMargin(scrollViewer, classic);
         }
 
         static void WireDockPanelScrollInset(ScrollViewer scrollViewer, bool classic) {
@@ -195,19 +146,19 @@ namespace OpenUtau.App.Controls {
                 scrollViewer.Tag = tag;
                 scrollViewer.SizeChanged += (_, _) => {
                     if (scrollViewer.Tag is DockPanelScrollTag state) {
-                        UpdateDockPanelContentInsets(scrollViewer, state.Classic);
+                        UpdateDockPanelContentRightMargin(scrollViewer, state.Classic);
                     }
                 };
                 scrollViewer.ScrollChanged += (_, _) => {
                     if (scrollViewer.Tag is DockPanelScrollTag state) {
-                        UpdateDockPanelContentInsets(scrollViewer, state.Classic);
+                        UpdateDockPanelContentRightMargin(scrollViewer, state.Classic);
                     }
                 };
             }
             tag.Classic = classic;
         }
 
-        static void UpdateDockPanelContentInsets(ScrollViewer scrollViewer, bool classic) {
+        static void UpdateDockPanelContentRightMargin(ScrollViewer scrollViewer, bool classic) {
             if (!scrollViewer.Classes.Contains("workspaceDockPanelScroll")) {
                 return;
             }
@@ -215,19 +166,19 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             bool needsVerticalScroll = scrollViewer.Extent.Height > scrollViewer.Viewport.Height + 0.5;
-            bool needsHorizontalScroll = scrollViewer.Extent.Width > scrollViewer.Viewport.Width + 0.5;
-            double inset = scrollViewer.Classes.Contains("tightOverlayInset")
-                ? WorkspaceDockPanelMetrics.TightOverlayContentRightMargin
-                : WorkspaceDockPanelMetrics.OverlayContentRightMargin;
-            double right = (!classic && needsVerticalScroll) ? inset : 0;
-            double bottom = (!classic && needsHorizontalScroll) ? inset : 0;
+            double right = !classic && needsVerticalScroll
+                ? WorkspaceDockPanelMetrics.OverlayContentRightMargin
+                : 0;
             var margin = content.Margin;
-            if (Math.Abs(margin.Right - right) > 0.01 || Math.Abs(margin.Bottom - bottom) > 0.01) {
-                content.Margin = new Thickness(margin.Left, margin.Top, right, bottom);
+            if (Math.Abs(margin.Right - right) > 0.01) {
+                content.Margin = new Thickness(margin.Left, margin.Top, right, margin.Bottom);
             }
         }
 
-        /// <summary>Re-apply bar layout after a ScrollViewer switches H/V visibility (e.g. flyout expand).</summary>
+        /// <summary>
+        /// 2.1.577 (singer picker, from Lunai 15.11.26): re-apply the workspace scrollbar look
+        /// after a scroll viewer's content or size changed.
+        /// </summary>
         public static void RefreshScrollBars(ScrollViewer scrollViewer) {
             if (!IsInVisualTree(scrollViewer)) {
                 return;
@@ -240,7 +191,6 @@ namespace OpenUtau.App.Controls {
                     ApplyVerticalScrollBar(bar, classic, scrollViewer);
                 }
             }
-            UpdateDockPanelContentInsets(scrollViewer, classic);
         }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -18,7 +18,6 @@ namespace OpenUtau.Core.DiffSinger{
         public float[]? breathiness;
         public float[]? voicing;
         public float[]? tension;
-        public float[]? mouthOpening;
         public float frameMs;
         public int headFrames;
         public int tailFrames;
@@ -79,13 +78,12 @@ namespace OpenUtau.Core.DiffSinger{
                 throw new Exception("Configuration key \"linguistic\" is null.");
             }
             var linguisticModelPath = Path.Join(rootPath, dsConfig.linguistic);
-            var linguisticModelBytes = File.ReadAllBytes(linguisticModelPath);
-            linguisticHash = XXH64.DigestOf(linguisticModelBytes);
-            linguisticModel = Onnx.getInferenceSession(linguisticModelBytes);
+            // LEO 0.3.83: hash by streaming, onnxruntime opens the file (see ModelFileHash).
+            linguisticHash = ModelFileHash.Of(linguisticModelPath);
+            linguisticModel = Onnx.getInferenceSession(linguisticModelPath);
             var varianceModelPath = Path.Join(rootPath, dsConfig.variance);
-            var varianceModelBytes = File.ReadAllBytes(varianceModelPath);
-            varianceHash = XXH64.DigestOf(varianceModelBytes);
-            varianceModel = Onnx.getInferenceSession(varianceModelBytes);
+            varianceHash = ModelFileHash.Of(varianceModelPath);
+            varianceModel = Onnx.getInferenceSession(varianceModelPath);
             frameMs = 1000f * dsConfig.hop_size / dsConfig.sample_rate;
             //Load g2p
             g2p = LoadG2p(rootPath);
@@ -98,11 +96,8 @@ namespace OpenUtau.Core.DiffSinger{
                 throw new Exception($"File not found: {file}");
             }
             try {
-                var g2pBuilder = G2pDictionary.NewBuilder().Load(File.ReadAllText(file));
-                //SP and AP should always be vowel
-                g2pBuilder.AddSymbol("SP", true);
-                g2pBuilder.AddSymbol("AP", true);
-                return g2pBuilder.Build();
+                // LEO 0.3.83: parsed once and shared (with SP and AP as vowels), see DsDictionaryCache.
+                return DsDictionaryCache.Load(file);
             } catch (Exception e) {
                 throw new Exception($"Failed to load {file}", e);
             }
@@ -141,13 +136,6 @@ namespace OpenUtau.Core.DiffSinger{
             var tokens = segments.Select(x => (Int64)PhonemeTokenize(x.Phoneme)).ToArray();
             var ph_dur = DiffSingerUtils.PaddedPhoneDurations(phrase, frameMs, headFrames, tailFrames);
             int totalFrames = ph_dur.Sum();
-            Func<string, int?> tryBlendToken = p =>
-                phonemeTokens.TryGetValue(p, out int tok) ? tok : null;
-            var segmentPhoneIndexes = segments.Select(s => s.PhoneIndex).ToArray();
-            var tokensB = DiffSingerPhonemeBlend.BuildTokensB(tokens, phrase.phones, segmentPhoneIndexes, tryBlendToken);
-            var tokenBlendWeights = DiffSingerPhonemeBlend.BuildTokenBlendWeights(
-                tokens, phrase.phones, segmentPhoneIndexes, tryBlendToken);
-            var frameBlendWeights = DiffSingerPhonemeBlend.ExpandToFrames(tokenBlendWeights, ph_dur);
             linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("tokens",
                 new DenseTensor<Int64>(tokens, new int[] { tokens.Length }, false)
                 .Reshape(new int[] { 1, tokens.Length })));
@@ -177,15 +165,6 @@ namespace OpenUtau.Core.DiffSinger{
                 linguisticInputs.Add(NamedOnnxValue.CreateFromTensor("languages", langIdTensor));
             }
 
-            DiffSingerOnnxExtras.FillMissingInputs(linguisticModel, linguisticInputs, new DiffSingerOnnxFillContext {
-                TotalFrames = totalFrames,
-                MelBins = dsConfig.num_mel_bins,
-                HiddenSize = dsConfig.hiddenSize,
-                Tokens = tokens,
-                TokensB = tokensB,
-                BlendWeights = tokenBlendWeights,
-                BlendLength = tokens.Length,
-            });
             Onnx.VerifyInputNames(linguisticModel, linguisticInputs);
             var linguisticCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(linguisticHash, linguisticInputs)
@@ -247,19 +226,12 @@ namespace OpenUtau.Core.DiffSinger{
                     new DenseTensor<float>(tension, new int[] { tension.Length }, false)
                         .Reshape(new int[] { 1, totalFrames })));
             }
-            if (dsConfig.predict_mouth_opening) {
-                var mouthOpening = Enumerable.Repeat(0f, totalFrames).ToArray();
-                AddVarianceInput(NamedOnnxValue.CreateFromTensor("mouth_opening",
-                    new DenseTensor<float>(mouthOpening, new int[] { mouthOpening.Length }, false)
-                        .Reshape(new int[] { 1, totalFrames })));
-            }
 
             var numVariances = new[] {
                 dsConfig.predict_energy,
                 dsConfig.predict_breathiness,
                 dsConfig.predict_voicing,
                 dsConfig.predict_tension,
-                dsConfig.predict_mouth_opening,
             }.Sum(Convert.ToInt32);
             var retake = Enumerable.Repeat(true, totalFrames * numVariances).ToArray();
             AddVarianceInput(NamedOnnxValue.CreateFromTensor("retake",
@@ -327,8 +299,7 @@ namespace OpenUtau.Core.DiffSinger{
                     dsConfig.predict_energy,
                     dsConfig.predict_breathiness,
                     dsConfig.predict_voicing,
-                    dsConfig.predict_tension,
-                    dsConfig.predict_mouth_opening)) {
+                    dsConfig.predict_tension)) {
                 previous = cachedState;
                 var pitchMask = DiffSingerVariancePatch.BuildChangedFrameMask(cachedState.pitch, pitch, 1e-4f);
                 var speakerMask = DiffSingerVariancePatch.BuildChangedFrameMask(
@@ -358,19 +329,6 @@ namespace OpenUtau.Core.DiffSinger{
                     new DenseTensor<bool>(retakeTensorValues, new[] { retakeTensorValues.Length }, false)
                         .Reshape(new[] { 1, totalFrames, numVariances }));
             }
-            DiffSingerOnnxExtras.FillMissingInputs(varianceModel, varianceInputs, new DiffSingerOnnxFillContext {
-                TotalFrames = totalFrames,
-                MelBins = dsConfig.num_mel_bins,
-                HiddenSize = dsConfig.hiddenSize,
-                NumVariances = Math.Max(1, numVariances),
-                Tokens = tokens,
-                TokensB = tokensB,
-                BlendWeights = frameBlendWeights,
-                BlendLength = totalFrames,
-                EncoderOut = encoder_out,
-                NoiseStage = DiffSingerNoise.StageVariance,
-                NoiseSeed = unchecked((uint)(phrase.hash & 0xFFFFFFFFUL)) | 1u,
-            });
             Onnx.VerifyInputNames(varianceModel, varianceInputs);
             var varianceOutputs = varianceModel.Run(varianceInputs).Cast<NamedOnnxValue>().ToList();
             Tensor<float>? energy_pred = dsConfig.predict_energy
@@ -397,18 +355,11 @@ namespace OpenUtau.Core.DiffSinger{
                     .First()
                     .AsTensor<float>()
                 : null;
-            Tensor<float>? mouth_opening_pred = dsConfig.predict_mouth_opening
-                ? varianceOutputs
-                    .Where(o => o.Name == "mouth_opening_pred")
-                    .First()
-                    .AsTensor<float>()
-                : null;
             var result = new VarianceResult{
                 energy = energy_pred?.ToArray(),
                 breathiness = breathiness_pred?.ToArray(),
                 voicing = voicing_pred?.ToArray(),
                 tension = tension_pred?.ToArray(),
-                mouthOpening = mouth_opening_pred?.ToArray(),
                 frameMs = frameMs,
                 headFrames = headFrames,
                 tailFrames = tailFrames,
@@ -441,7 +392,6 @@ namespace OpenUtau.Core.DiffSinger{
                 breathiness = dsConfig.predict_breathiness ? outputs.First(o => o.Name == "breathiness_pred").AsTensor<float>().ToArray() : null,
                 voicing = dsConfig.predict_voicing ? outputs.First(o => o.Name == "voicing_pred").AsTensor<float>().ToArray() : null,
                 tension = dsConfig.predict_tension ? outputs.First(o => o.Name == "tension_pred").AsTensor<float>().ToArray() : null,
-                mouthOpening = dsConfig.predict_mouth_opening ? outputs.First(o => o.Name == "mouth_opening_pred").AsTensor<float>().ToArray() : null,
                 frameMs = frameMs,
                 headFrames = headFrames,
                 tailFrames = tailFrames,
@@ -463,7 +413,6 @@ namespace OpenUtau.Core.DiffSinger{
             Add("breathiness_pred", result.breathiness);
             Add("voicing_pred", result.voicing);
             Add("tension_pred", result.tension);
-            Add("mouth_opening_pred", result.mouthOpening);
             return outputs;
         }
 
@@ -475,7 +424,6 @@ namespace OpenUtau.Core.DiffSinger{
                 ("breathiness", previous.breathiness),
                 ("voicing", previous.voicing),
                 ("tension", previous.tension),
-                ("mouth_opening", previous.mouthOpening),
             };
             foreach (var (name, values) in channels) {
                 if (values == null) continue;

@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using OpenUtau.Core.G2p;
 using OpenUtau.Core.Util;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -49,6 +50,7 @@ namespace OpenUtau.App.ViewModels {
             Grapheme = string.Empty;
             Phonemes = string.Empty;
             this.WhenAnyValue(x => x.G2p)
+                .OfType<G2pOption>()
                 .Subscribe(option => {
                     g2p = null;
                     if (option != null) {
@@ -59,6 +61,7 @@ namespace OpenUtau.App.ViewModels {
                     }
                 });
             this.WhenAnyValue(x => x.Grapheme)
+                .OfType<String>()
                 .Subscribe(_ => Refresh());
         }
 

@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "Zobrazit náhled cesty kamery",
   "prefs.playback.pitchfollow.threshold": "Prahová hodnota půltónu",
   "prefs.playback.pitchfollow.verticalposition": "Svislá poloha noty",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger Pitch Local Retaking",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "Show akustika F0 patch preview on piano roll",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "Interpolace F0 neznělých souhlásek DiffSinger (experimentální)",
   "prefs.shortcut.search.watermark": "Hledat podle názvu nebo klávesy...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Otevřít Singer Hub",
   "workspace.panel.close": "Zavřít panel",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "Renderovat",
   "workspace.panel.view": "Zobrazení",
-  "workspace.tracks": "Stopy",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "Stopy"
 }

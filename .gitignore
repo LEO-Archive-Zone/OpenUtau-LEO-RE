@@ -1,9 +1,6 @@
 Doxyfile
 docs/
 
-# Local packaging / sample activation artifacts
-dist/
-
 # Crowdin local credentials (never commit tokens)
 .crowdin.yml
 crowdin.yml.local
@@ -348,3 +345,4 @@ appcast.*.xml
 *.tar.gz
 .vscode/
 Microsoft.AI.DirectML
+tmp/

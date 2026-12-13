@@ -2,15 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Reactive;
-using System.Reactive.Linq;
 using System.Threading.Tasks;
 using OpenUtau.Core;
 using OpenUtau.Core.SignalChain.Effects;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
@@ -18,6 +16,10 @@ namespace OpenUtau.App.ViewModels {
     /// Backing view-model for the per-track Track Polish dialog.
     /// Operates on a single <see cref="UTrack"/>'s <see cref="UMixFx"/> instance.
     /// User presets (full-rack snapshots) live in <see cref="Preferences"/>.
+    ///
+    /// Every edit is pushed to the track immediately so it is heard during
+    /// playback; <see cref="Revert"/> restores the state from when the dialog
+    /// opened (Cancel), <see cref="Apply"/> keeps it (OK).
     /// </summary>
     public partial class MixFxViewModel : ViewModelBase {
         public partial class PresetOption {
@@ -30,7 +32,7 @@ namespace OpenUtau.App.ViewModels {
             public override string ToString() => Label;
         }
 
-        public string TrackName { get; }
+        [Reactive] public partial string TrackName { get; set; }
 
         public List<PresetOption> EqPresets { get; }
         public List<PresetOption> CompPresets { get; }
@@ -43,6 +45,9 @@ namespace OpenUtau.App.ViewModels {
         private readonly Preferences.MixFxUserPreset defaultPreset;
 
         [Reactive] public partial bool Enabled { get; set; }
+        [Reactive] public partial bool EqEnabled { get; set; }
+        [Reactive] public partial bool CompEnabled { get; set; }
+        [Reactive] public partial bool ReverbEnabled { get; set; }
         [Reactive] public partial PresetOption? SelectedEq { get; set; }
         [Reactive] public partial PresetOption? SelectedComp { get; set; }
         [Reactive] public partial PresetOption? SelectedReverb { get; set; }
@@ -76,12 +81,9 @@ namespace OpenUtau.App.ViewModels {
         public Func<Task<string?>>? AskForName;
 
         private readonly UTrack track;
+        // The track's MixFx when the dialog opened, restored on Cancel.
+        private readonly UMixFx? original;
         private bool suspendBindings;
-        // Core MixFxSource honors per-module switches; Lunai dialog has no toggles yet,
-        // so keep whatever was already on the track/ustx across Apply.
-        private bool eqEnabled = true;
-        private bool compEnabled = true;
-        private bool reverbEnabled = true;
 
         public MixFxViewModel() : this(null) { }
 
@@ -109,13 +111,14 @@ namespace OpenUtau.App.ViewModels {
             }
 
             // Seed dialog state from track's existing FX, or sensible defaults.
+            original = track?.MixFx;
             var fx = track?.MixFx ?? new UMixFx();
             suspendBindings = true;
             try {
                 Enabled = track?.MixFx?.Enabled ?? false;
-                eqEnabled = fx.EqEnabled;
-                compEnabled = fx.CompEnabled;
-                reverbEnabled = fx.ReverbEnabled;
+                EqEnabled = fx.EqEnabled;
+                CompEnabled = fx.CompEnabled;
+                ReverbEnabled = fx.ReverbEnabled;
                 SelectedEq = FindOrFirst(EqPresets, fx.EqPreset);
                 SelectedComp = FindOrFirst(CompPresets, fx.CompPreset);
                 SelectedReverb = FindOrFirst(ReverbPresets, fx.ReverbPreset);
@@ -144,6 +147,15 @@ namespace OpenUtau.App.ViewModels {
             this.WhenAnyValue(x => x.SelectedUserPreset)
                 .Select(p => p != null && !ReferenceEquals(p, defaultPreset))
                 .ToProperty(this, x => x.CanDeleteSelectedPreset, out canDeleteSelectedPreset);
+
+            // Live preview: any edit replaces the track's MixFx with a fresh
+            // snapshot.  Swapping the reference (rather than mutating it)
+            // means the audio thread never sees a half-updated set.
+            Changed.Subscribe(_ => {
+                if (track != null) {
+                    track.MixFx = BuildUMixFx();
+                }
+            });
 
             ApplyRecommendedCommand = ReactiveCommand.Create(ApplyRecommended);
             SaveUserPresetCommand = ReactiveCommand.CreateFromTask(SaveUserPresetAsync);
@@ -224,9 +236,9 @@ namespace OpenUtau.App.ViewModels {
             suspendBindings = true;
             try {
                 Enabled = fx.Enabled || Enabled;
-                eqEnabled = fx.EqEnabled;
-                compEnabled = fx.CompEnabled;
-                reverbEnabled = fx.ReverbEnabled;
+                EqEnabled = fx.EqEnabled;
+                CompEnabled = fx.CompEnabled;
+                ReverbEnabled = fx.ReverbEnabled;
                 SelectedEq = FindOrFirst(EqPresets, fx.EqPreset);
                 SelectedComp = FindOrFirst(CompPresets, fx.CompPreset);
                 SelectedReverb = FindOrFirst(ReverbPresets, fx.ReverbPreset);
@@ -289,9 +301,9 @@ namespace OpenUtau.App.ViewModels {
         public UMixFx BuildUMixFx() {
             return new UMixFx {
                 Enabled = Enabled,
-                EqEnabled = eqEnabled,
-                CompEnabled = compEnabled,
-                ReverbEnabled = reverbEnabled,
+                EqEnabled = EqEnabled,
+                CompEnabled = CompEnabled,
+                ReverbEnabled = ReverbEnabled,
                 EqPreset = SelectedEq?.Key ?? FxPresets.Off,
                 CompPreset = SelectedComp?.Key ?? FxPresets.Off,
                 ReverbPreset = SelectedReverb?.Key ?? FxPresets.Off,
@@ -300,6 +312,13 @@ namespace OpenUtau.App.ViewModels {
                 ReverbSize = ReverbSize, ReverbDamp = ReverbDamp, ReverbWet = ReverbWet,
                 ReverbPreDelayMs = ReverbPreDelayMs,
             };
+        }
+
+        /// <summary>Undo the live preview: put back the track's MixFx from when the dialog opened.</summary>
+        public void Revert() {
+            if (track != null) {
+                track.MixFx = original!;
+            }
         }
 
         /// <summary>Commit dialog state back to the track + Preferences.  Called on OK.</summary>

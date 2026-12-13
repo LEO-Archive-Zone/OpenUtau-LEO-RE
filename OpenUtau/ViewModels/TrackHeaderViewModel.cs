@@ -4,13 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Reactive;
 using System.Reactive.Linq;
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
-using Avalonia.Threading;
 using OpenUtau.Api;
 using OpenUtau.App;
 using OpenUtau.App.Views;
@@ -20,7 +18,7 @@ using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using ReactiveUI;
-using RxVoid = ReactiveUI.Primitives.RxVoid;
+using ReactiveUI.Primitives;
 using ReactiveUI.SourceGenerators;
 using Serilog;
 
@@ -30,7 +28,8 @@ namespace OpenUtau.App.ViewModels {
         public USinger Singer => track.Singer;
         public Phonemizer Phonemizer => track.Phonemizer;
         public string PhonemizerTag => track.Phonemizer.Tag;
-        public ReactiveCommand<USinger?, RxVoid> SelectSingerCommand { get; }
+        public IReadOnlyList<MenuItemViewModel>? SingerMenuItems { get; set; }
+        public ReactiveCommand<USinger, RxVoid> SelectSingerCommand { get; }
         public ReactiveCommand<USinger?, RxVoid> AllSetSingerCommand { get; }
         public IReadOnlyList<MenuItemViewModel>? PhonemizerMenuItems { get; set; }
         public ReactiveCommand<PhonemizerFactory, RxVoid> SelectPhonemizerCommand { get; }
@@ -43,8 +42,6 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool Mute { get; set; }
         [Reactive] public partial bool Muted { get; set; }
         [Reactive] public partial bool Solo { get; set; }
-        /// <summary>0…1 post-fader playback level for the track-number stripe meter.</summary>
-        [Reactive] public partial double PlaybackLevel { get; set; }
         [Reactive] public partial bool IsSelected { get; set; }
         [Reactive] public partial bool IsOpenInPianoRoll { get; set; }
         [Reactive] public partial Bitmap? Avatar { get; set; }
@@ -54,13 +51,31 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool MixFxEnabled { get; set; }
         [Reactive] public partial IBrush HeaderBorderBrush { get; set; } = ThemeManager.NeutralAccentBrushSemi;
         [Reactive] public partial IBrush HeaderBackgroundBrush { get; set; } = Brushes.Transparent;
+        // LEO selected look: lifted rounded card + glowing frame + avatar ring.
+        [Reactive] public partial CornerRadius HeaderCornerRadius { get; set; } = new CornerRadius(6, 0, 0, 6);
+        [Reactive] public partial Thickness HeaderBorderThickness { get; set; }
+        [Reactive] public partial BoxShadows HeaderBoxShadow { get; set; }
+        [Reactive] public partial IBrush AvatarRingBrush { get; set; } = Brushes.Transparent;
+        // LEO stand-in avatars: a letter tile, a microphone (no singer) or a waveform (audio track).
+        [Reactive] public partial bool ShowAvatarImage { get; set; }
+        [Reactive] public partial bool ShowLetterAvatar { get; set; }
+        [Reactive] public partial bool ShowMicAvatar { get; set; }
+        [Reactive] public partial bool ShowAudioAvatar { get; set; }
+        [Reactive] public partial string AvatarLetter { get; set; } = string.Empty;
+        [Reactive] public partial IBrush AvatarTileBrush { get; set; } = Brushes.Transparent;
+        [Reactive] public partial IBrush AvatarIconBrush { get; set; } = Brushes.White;
+        [Reactive] public partial bool IsAudioTrack { get; set; }
+        /// <summary>Audio-only track with no singer: show "Audio track" instead of the singer/phonemizer lines.</summary>
+        [Reactive] public partial bool ShowAudioLabel { get; set; }
+        bool hasVoiceParts;
+        bool hasWaveParts;
 
         public ViewModelActivator Activator { get; }
 
         private readonly UTrack track;
         // Parameterless constructor for Avalonia preview only.
         public TrackHeaderViewModel() {
-            SelectSingerCommand = ReactiveCommand.Create<USinger?>(_ => { });
+            SelectSingerCommand = ReactiveCommand.Create<USinger>(_ => { });
             AllSetSingerCommand = ReactiveCommand.Create<USinger?>(_ => { });
             SelectPhonemizerCommand = ReactiveCommand.Create<PhonemizerFactory>(_ => { });
             AllSetPhonemizerCommand = ReactiveCommand.Create<PhonemizerFactory>(_ => { });
@@ -72,17 +87,8 @@ namespace OpenUtau.App.ViewModels {
 
         public TrackHeaderViewModel(UTrack track) {
             this.track = track;
-            SelectSingerCommand = ReactiveCommand.Create<USinger?>(singer => {
-                if (track.Singer != singer) {
-                    DocManager.Inst.StartUndoGroup("command.track.singer");
-                    ApplySingerToTrack(track, singer);
-                    DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(track.TrackNo, true));
-                    DocManager.Inst.EndUndoGroup();
-                    UpdateRecentSingers(singer);
-                    Preferences.Save();
-                    MessageBus.Current.SendMessage(new PianorollRefreshEvent("Part"));
-                }
-                MessageBus.Current.SendMessage(new TracksRefreshEvent());
+            SelectSingerCommand = ReactiveCommand.Create<USinger>(singer => {
+                SelectSinger(track, singer);
                 this.RaisePropertyChanged(nameof(Singer));
                 RefreshAvatar();
                 UpdateTrackSettingsVisibility();
@@ -104,13 +110,13 @@ namespace OpenUtau.App.ViewModels {
                 UpdateTrackSettingsVisibility();
             });
             SelectPhonemizerCommand = ReactiveCommand.Create<PhonemizerFactory>(factory => {
-                if (track.Phonemizer.Id != factory.Id) {
+                if (track.Phonemizer.GetType() != factory.type) {
                     DocManager.Inst.StartUndoGroup("command.track.setting");
                     var phonemizer = factory.Create();
                     Log.Information($"Loading Phonemizer: {phonemizer.ToString()}");
                     DocManager.Inst.ExecuteCmd(new TrackChangePhonemizerCommand(DocManager.Inst.Project, track, phonemizer));
                     DocManager.Inst.EndUndoGroup();
-                    var name = phonemizer.Id;
+                    var name = phonemizer.GetType().FullName!;
                     if (!string.IsNullOrEmpty(Singer?.Id) && phonemizer != null) {
                         Preferences.Default.SingerPhonemizers[Singer.Id] = name;
                     }
@@ -207,33 +213,112 @@ namespace OpenUtau.App.ViewModels {
         }
 
         void SubscribeSelectionStyle() {
-            this.WhenAnyValue(x => x.IsOpenInPianoRoll)
-                .Subscribe(_ => RefreshSelectionStyle());
+            this.WhenAnyValue(x => x.IsOpenInPianoRoll, x => x.IsSelected, x => x.TrackAccentColor)
+                .Subscribe(_ => {
+                    RefreshSelectionStyle();
+                    RefreshAvatarKind();
+                });
+            this.WhenAnyValue(x => x.Avatar)
+                .Subscribe(_ => RefreshAvatarKind());
             MessageBus.Current.Listen<ThemeChangedEvent>()
-                .Subscribe(_ => RefreshSelectionStyle());
+                .Subscribe(_ => {
+                    RefreshSelectionStyle();
+                    RefreshAvatarKind();
+                });
             MessageBus.Current.Listen<PianoRollOpenPartChangedEvent>()
                 .Subscribe(e => IsOpenInPianoRoll = e.Part?.trackNo == track.TrackNo);
         }
 
         public void RefreshSelectionStyle() {
-            HeaderBackgroundBrush = IsOpenInPianoRoll
+            var baseBrush = IsOpenInPianoRoll
                 ? ThemeManager.TrackBackgroundAltBrush
                 : ThemeManager.WorkspaceCardBrush;
+            if (!IsSelected) {
+                HeaderBackgroundBrush = baseBrush;
+                HeaderCornerRadius = new CornerRadius(6, 0, 0, 6);
+                HeaderBorderThickness = new Thickness(0);
+                HeaderBorderBrush = Brushes.Transparent;
+                HeaderBoxShadow = default;
+                AvatarRingBrush = Brushes.Transparent;
+                return;
+            }
+            // LEO: the selected track lifts up as a rounded card with a glowing frame in its own color.
+            var accent = TrackAccentColor.Color;
+            var card = (baseBrush as ISolidColorBrush)?.Color ?? Color.FromRgb(27, 28, 33);
+            var lift = ThemeManager.IsDarkMode ? Avalonia.Media.Colors.White : Avalonia.Media.Colors.Black;
+            var bg = Mix(Mix(card, lift, ThemeManager.IsDarkMode ? 0.07 : 0.03), accent, 0.06);
+            HeaderBackgroundBrush = new SolidColorBrush(bg);
+            HeaderCornerRadius = new CornerRadius(10);
+            HeaderBorderThickness = new Thickness(1.5);
+            HeaderBorderBrush = new SolidColorBrush(Mix(accent, Avalonia.Media.Colors.White, 0.3));
+            HeaderBoxShadow = new BoxShadows(
+                new BoxShadow { Blur = 14, Spread = 2, Color = Color.FromArgb(220, accent.R, accent.G, accent.B) },
+                new[] { new BoxShadow { OffsetY = 4, Blur = 10, Color = Color.FromArgb(170, 0, 0, 0) } });
+            AvatarRingBrush = new SolidColorBrush(accent);
+        }
+
+        /// <summary>Blends <paramref name="t"/> of <paramref name="b"/> into <paramref name="a"/>.</summary>
+        static Color Mix(Color a, Color b, double t) => ThemeManager.BlendColorsWeighted(a, b, 1 - t);
+
+        /// <summary>Called by the track header canvas when the track's parts change.</summary>
+        public void SetPartKinds(bool voice, bool wave) {
+            if (voice == hasVoiceParts && wave == hasWaveParts) {
+                return;
+            }
+            hasVoiceParts = voice;
+            hasWaveParts = wave;
+            RefreshAvatarKind();
         }
 
         /// <summary>
-        /// Poll post-fader peak and decay the stripe meter toward silence.
+        /// LEO: picks what the avatar spot shows. An audio-only track gets a waveform, a track with
+        /// no (found) singer a microphone, and a singer without a picture its first letter.
         /// </summary>
-        public void UpdatePlaybackLevel() {
-            double next = PlaybackLevel * 0.85;
-            if (PlaybackManager.Inst.TryGetTrackPeak(track.TrackNo, out float peak)) {
-                next = Math.Max(next, Math.Min(1.0, peak));
+        public void RefreshAvatarKind() {
+            var singer = track?.Singer;
+            bool audio = hasWaveParts && !hasVoiceParts;
+            bool hasSinger = singer != null && singer.Found;
+            IsAudioTrack = audio;
+            ShowAudioLabel = audio && !hasSinger;
+            ShowAudioAvatar = audio;
+            ShowAvatarImage = !audio && Avatar != null;
+            ShowLetterAvatar = !audio && Avatar == null && hasSinger;
+            ShowMicAvatar = !audio && Avatar == null && !hasSinger;
+            AvatarLetter = ShowLetterAvatar ? FirstLetter(singer!.Name) : string.Empty;
+            var accent = TrackAccentColor.Color;
+            var card = (ThemeManager.WorkspaceCardBrush as ISolidColorBrush)?.Color ?? Color.FromRgb(27, 28, 33);
+            var start = new RelativePoint(0, 0, RelativeUnit.Relative);
+            var end = new RelativePoint(0, 1, RelativeUnit.Relative);
+            if (ShowLetterAvatar) {
+                AvatarTileBrush = new LinearGradientBrush {
+                    StartPoint = start, EndPoint = end,
+                    GradientStops = {
+                        new GradientStop(Mix(accent, Avalonia.Media.Colors.White, 0.18), 0),
+                        new GradientStop(Mix(accent, Color.FromRgb(12, 12, 16), 0.6), 1),
+                    },
+                };
+                AvatarIconBrush = Brushes.White;
             } else {
-                next = 0;
+                AvatarTileBrush = new LinearGradientBrush {
+                    StartPoint = start, EndPoint = end,
+                    GradientStops = {
+                        new GradientStop(Mix(card, accent, 0.22), 0),
+                        new GradientStop(Mix(card, accent, 0.08), 1),
+                    },
+                };
+                AvatarIconBrush = new SolidColorBrush(ThemeManager.IsDarkMode
+                    ? Mix(accent, Avalonia.Media.Colors.White, 0.35)
+                    : Mix(accent, Avalonia.Media.Colors.Black, 0.15));
             }
-            if (Math.Abs(next - PlaybackLevel) > 0.002 || (PlaybackLevel > 0 && next == 0)) {
-                PlaybackLevel = next;
+        }
+
+        public static string FirstLetter(string? name) {
+            if (string.IsNullOrWhiteSpace(name)) {
+                return "?";
             }
+            var trimmed = name.Trim();
+            var e = System.Globalization.StringInfo.GetTextElementEnumerator(trimmed);
+            return e.MoveNext() ? ((string)e.Current).ToUpperInvariant() : "?";
         }
 
         public void ToggleSolo() {
@@ -249,14 +334,17 @@ namespace OpenUtau.App.ViewModels {
         }
 
         public void ToggleMute() {
-            Mute = !Mute;
+            if (!Mute) {
+                Mute = true;
+            } else {
+                Mute = false;
+            }
             this.RaisePropertyChanged(nameof(Mute));
             JudgeMuted();
         }
 
-        // SetMute: do not overload ToggleMute — Avalonia 12 MethodToCommandConverter
-        // prefers the single-parameter overload and NREs when CommandParameter is null.
-        public void SetMute(bool mute) {
+        // Avalonia 12 cannot bind a command to an overloaded method, so this one has its own name (as upstream).
+        public void ToggleMuteWithBool(bool mute) {
             if (mute) {
                 Mute = true;
             } else {
@@ -281,14 +369,15 @@ namespace OpenUtau.App.ViewModels {
         }
 
         public void JudgeMuted() {
-            bool muted = UTrack.ComputeMuted(
-                Solo, Mute, DocManager.Inst.Project.SoloTrackExist);
-            // Keep model + VM in sync even when the VM value is unchanged
-            // (otherwise a stale track.Muted can survive into the next Play).
-            track.Muted = muted;
-            Muted = muted;
-            DocManager.Inst.ExecuteCmd(new VolumeChangeNotification(
-                track.TrackNo, muted ? -24 : Volume));
+            if (Solo) {
+                Muted = false;
+            } else if (Mute) {
+                Muted = true;
+            } else if (DocManager.Inst.Project.SoloTrackExist) {
+                Muted = true;
+            } else {
+                Muted = false;
+            }
             this.RaisePropertyChanged(nameof(Muted));
         }
 
@@ -309,24 +398,31 @@ namespace OpenUtau.App.ViewModels {
             return targetTracks;
         }
 
-        private void ApplySingerToTrack(UTrack targetTrack, USinger? singer) {
+        /// <summary>Sets the singer of a track and remembers it as recently used.</summary>
+        public static void SelectSinger(UTrack track, USinger singer) {
+            if (track.Singer != singer) {
+                DocManager.Inst.StartUndoGroup("command.track.singer");
+                ApplySingerToTrack(track, singer);
+                DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(track.TrackNo, true));
+                DocManager.Inst.EndUndoGroup();
+                UpdateRecentSingers(singer);
+                Preferences.Save();
+                MessageBus.Current.SendMessage(new PianorollRefreshEvent("Part"));
+            }
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
+        }
+
+        private static void ApplySingerToTrack(UTrack targetTrack, USinger? singer) {
             if (singer is USinger selectedSinger) {
                 Log.Information($"Loading Singer: {selectedSinger.Name}");
                 DocManager.Inst.ExecuteCmd(new TrackChangeSingerCommand(DocManager.Inst.Project, targetTrack, selectedSinger));
-                var currentFactory = PhonemizerFactory.Get(targetTrack.Phonemizer.GetType());
-                // Keep the current phonemizer when the new singer still supports it
-                // (e.g. DiffSinger → DiffSinger with the same language phonemizer).
-                if (!IsPhonemizerAllowedForTrack(currentFactory, targetTrack)) {
-                    if (!string.IsNullOrEmpty(selectedSinger.Id) &&
-                        Preferences.Default.SingerPhonemizers.TryGetValue(selectedSinger.Id, out var phonemizerName) &&
-                        TryChangePhonemizer(targetTrack, phonemizerName)) {
-                    } else if (!string.IsNullOrEmpty(selectedSinger.DefaultPhonemizer)) {
-                        TryChangePhonemizer(targetTrack, selectedSinger.DefaultPhonemizer);
-                    } else {
-                        TryChangePhonemizer(targetTrack, currentFactory?.Id ?? string.Empty);
-                    }
+                if (!string.IsNullOrEmpty(selectedSinger.Id) &&
+                    Preferences.Default.SingerPhonemizers.TryGetValue(selectedSinger.Id, out var phonemizerName) &&
+                    TryChangePhonemizer(targetTrack, phonemizerName)) {
+                } else if (!string.IsNullOrEmpty(selectedSinger.DefaultPhonemizer)) {
+                    TryChangePhonemizer(targetTrack, selectedSinger.DefaultPhonemizer);
                 }
-                if (!selectedSinger.Found || targetTrack.RendererSettings.Renderer is Core.Render.SineRenderer || selectedSinger.SingerType != targetTrack.RendererSettings.Renderer?.SingerType) {
+                if (!selectedSinger.Found || selectedSinger.SingerType != targetTrack.RendererSettings.Renderer?.SingerType) {
                     var settings = new URenderSettings();
                     if (selectedSinger.Found) {
                         settings = new URenderSettings {
@@ -342,7 +438,7 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        private void UpdateRecentSingers(USinger? singer) {
+        private static void UpdateRecentSingers(USinger? singer) {
             if (!string.IsNullOrEmpty(singer?.Id) && singer.Found) {
                 Preferences.Default.RecentSingers.Remove(singer.Id);
                 Preferences.Default.RecentSingers.Insert(0, singer.Id);
@@ -353,7 +449,16 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        private bool TryChangePhonemizer(UTrack targetTrack, string phonemizerName) {
+        private SingerMenuItemViewModel CreateSingerMenuItem(USinger singer) {
+            return new SingerMenuItemViewModel() {
+                Header = singer.LocalizedName,
+                Command = SelectSingerCommand,
+                SecondaryCommand = AllSetSingerCommand,
+                CommandParameter = singer,
+            };
+        }
+
+        private static bool TryChangePhonemizer(UTrack targetTrack, string phonemizerName) {
             try {
                 var factory = FindPhonemizerByName(phonemizerName);
                 if (!IsPhonemizerAllowedForTrack(factory, targetTrack)) {
@@ -397,7 +502,128 @@ namespace OpenUtau.App.ViewModels {
             };
         }
 
+        static MenuSeparatorViewModel SingerMenuSeparator() => new();
+
         static MenuItemViewModel MenuLineSeparator() => new PhonemizerMenuSeparatorViewModel();
+
+        public void RefreshSingers() {
+            var items = new List<MenuItemViewModel>();
+            var groupItems = new List<MenuItemViewModel>();
+            if (SingerManager.Inst.Singers.Count > 0) {
+                var recentItems = Preferences.Default.RecentSingers
+                    .Select(id => SingerManager.Inst.Singers.Values.FirstOrDefault(singer => singer.Id == id))
+                    .OfType<USinger>()
+                    .Select(CreateSingerMenuItem)
+                    .ToList();
+                items.AddRange(recentItems);
+
+                groupItems.Add(new MenuItemViewModel() {
+                    Header = ThemeManager.GetString("tracks.favorite") + " ...",
+                    Items = Preferences.Default.FavoriteSingers
+                        .Select(id => SingerManager.Inst.Singers.Values.FirstOrDefault(singer => singer.Id == id))
+                        .OfType<USinger>()
+                        .LocalizedOrderBy(singer => singer.LocalizedName)
+                        .Select(CreateSingerMenuItem).ToArray(),
+                });
+                var keys = SingerManager.Inst.SingerGroups.Keys.OrderBy(k => k);
+                foreach (var key in keys) {
+                    groupItems.Add(new MenuItemViewModel() {
+                        Header = $"{key} ...",
+                        Items = SingerManager.Inst.SingerGroups[key]
+                            .Select(CreateSingerMenuItem).ToArray(),
+                    });
+                }
+
+                if (groupItems.Count > 0) {
+                    if (items.Count > 0) {
+                        items.Add(SingerMenuSeparator());
+                    }
+                    items.AddRange(groupItems);
+                }
+            } else {
+                items.Add(new MenuItemViewModel() {
+                    Header = ThemeManager.GetString("tracks.nosinger"),
+                    IsEnabled = false
+                });
+            }
+
+            if (items.Count > 0) {
+                items.Add(SingerMenuSeparator());
+            }
+            items.Add(new MenuItemViewModel() {
+                Header = ThemeManager.GetString("tracks.installsinger"),
+                Command = ReactiveCommand.Create(async () => {
+                    var mainWindow = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+                        ?.MainWindow as MainWindow;
+                    if (mainWindow == null) {
+                        return;
+                    }
+                    var file = await FilePicker.OpenFileAboutSinger(
+                        mainWindow, "menu.tools.singer.install", FilePicker.ArchiveFiles);
+                    if (file == null) {
+                        return;
+                    }
+                    try {
+                        if (file.EndsWith(Core.Vogen.VogenSingerInstaller.FileExt)) {
+                            Core.Vogen.VogenSingerInstaller.Install(file);
+                            return;
+                        }
+                        if (file.EndsWith(PackageManager.OudepExt)) {
+                            await PackageManager.Inst.InstallFromFileAsync(file);
+                            return;
+                        }
+
+                        var setup = new SingerSetupDialog() {
+                            DataContext = new SingerSetupViewModel() {
+                                ArchiveFilePath = file,
+                            },
+                        };
+                        _ = setup.ShowDialog(mainWindow);
+                        if (setup.Position.Y < 0) {
+                            setup.Position = setup.Position.WithY(0);
+                        }
+                    } catch (Exception e) {
+                        Log.Error(e, $"Failed to install singer {file}");
+                        _ = await MessageBox.ShowError(mainWindow, new MessageCustomizableException($"Failed to install singer {file}", $"<translate:errors.failed.installsinger>: {file}", e));
+                    }
+                })
+            });
+            items.Add(new MenuItemViewModel() {
+                Header = ThemeManager.GetString("tracks.opensingers"),
+                Command = ReactiveCommand.Create(() => {
+                    try {
+                        OS.OpenFolder(PathManager.Inst.SingersPath);
+                    } catch (Exception e) {
+                        DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(e));
+                    }
+                })
+            });
+            if (!string.IsNullOrWhiteSpace(PathManager.Inst.AdditionalSingersPath) && Directory.Exists(PathManager.Inst.AdditionalSingersPath)) {
+                items.Add(new MenuItemViewModel() {
+                    Header = ThemeManager.GetString("tracks.openaddsingers"),
+                    Command = ReactiveCommand.Create(() => {
+                        try {
+                            OS.OpenFolder(PathManager.Inst.AdditionalSingersPath);
+                        } catch (Exception e) {
+                            DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(e));
+                        }
+                    })
+                });
+            }
+            items.Add(SingerMenuSeparator());
+            items.Add(new MenuItemViewModel() {
+                Header = ThemeManager.GetString("singers.refresh"),
+                Command = ReactiveCommand.Create(() => {
+                    DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "singer"));
+                    SingerManager.Inst.SearchAllSingers();
+                    DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
+                    DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "singer"));
+                })
+            });
+
+            SingerMenuItems = items;
+            this.RaisePropertyChanged(nameof(SingerMenuItems));
+        }
 
         public string GetPhonemizerGroupHeader(string key) {
             if (key is null) {
@@ -409,26 +635,16 @@ namespace OpenUtau.App.ViewModels {
             return key;
         }
 
-        PhonemizerFactory? FindPhonemizerByName(string name) {
+        static PhonemizerFactory? FindPhonemizerByName(string name) {
             return PhonemizerFactory.Get(name);
         }
 
         public void RefreshPhonemizers() {
             var items = new List<MenuItemViewModel>();
-            var allForEngine = PhonemizerFactory.EnumerateForSinger(track.Singer).ToArray();
-            DiffSingerUtils.PartitionPhonemizersByDictionary(
-                track.Singer, allForEngine, out var available, out var unsupported);
+            var available = PhonemizerFactory.EnumerateForSinger(track.Singer).ToArray();
             var availableTypes = available.Select(factory => factory.type).ToHashSet();
             bool flatMenu = PhonemizerFactory.UsesFlatPhonemizerMenu(track.Singer);
-            var listed = new HashSet<Type>();
-
-            void AddSeparatorIfNeeded() {
-                if (items.Count > 0) {
-                    items.Add(MenuLineSeparator());
-                }
-            }
-
-            // 1) Singer default
+            //Singer default
             if (track.Singer != null && track.Singer.Found) {
                 var factory = FindPhonemizerByName(track.Singer.DefaultPhonemizer);
                 if (factory != null && availableTypes.Contains(factory.type)) {
@@ -437,102 +653,71 @@ namespace OpenUtau.App.ViewModels {
                         SelectPhonemizerCommand,
                         ThemeManager.GetString("tracks.singerdefault"),
                         AllSetPhonemizerCommand));
-                    listed.Add(factory.type);
                 }
             }
-
-            // 2) Recently used (preserve recency order; skip already listed)
+            //Recently used phonemizers
             var recentItems = Preferences.Default.RecentPhonemizers
                 .Select(name => FindPhonemizerByName(name))
-                .Where(factory => factory != null
-                    && availableTypes.Contains(factory.type)
-                    && !listed.Contains(factory.type))
-                .Cast<PhonemizerFactory>()
-                .Select(factory => new PhonemizerMenuItemViewModel(
-                    factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
+                .Where(factory => factory != null && availableTypes.Contains(factory.type))
+                .OrderBy(factory => factory!.tag)
+                .Select(factory => new PhonemizerMenuItemViewModel(factory!, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
                 .ToArray();
-            if (recentItems.Length > 0) {
-                AddSeparatorIfNeeded();
-                items.AddRange(recentItems);
-                foreach (var item in recentItems) {
-                    if (item.CommandParameter is PhonemizerFactory factory) {
-                        listed.Add(factory.type);
-                    }
-                }
-            }
-
-            // 3) All other supported phonemizers for this singer engine
+            items.AddRange(recentItems);
             if (flatMenu) {
+                var listed = items
+                    .Select(item => item.CommandParameter)
+                    .OfType<PhonemizerFactory>()
+                    .Select(factory => factory.type)
+                    .ToHashSet();
                 var remaining = available
                     .Where(factory => !listed.Contains(factory.type))
                     .OrderBy(factory => factory.tag)
                     .ThenBy(factory => factory.name)
-                    .Select(factory => new PhonemizerMenuItemViewModel(
-                        factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
+                    .Select(factory => new PhonemizerMenuItemViewModel(factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
                     .ToArray();
-                if (remaining.Length > 0) {
-                    AddSeparatorIfNeeded();
-                    items.AddRange(remaining);
-                    foreach (var item in remaining) {
-                        if (item.CommandParameter is PhonemizerFactory factory) {
-                            listed.Add(factory.type);
-                        }
-                    }
+                if (remaining.Length > 0 && items.Count > 0) {
+                    items.Add(MenuLineSeparator());
                 }
+                items.AddRange(remaining);
             } else {
-                var rest = available.Where(factory => !listed.Contains(factory.type)).ToArray();
-                if (rest.Length > 0) {
-                    AddSeparatorIfNeeded();
-                    items.AddRange(rest.GroupBy(factory => factory.language)
-                        .OrderBy(group => group.Key)
-                        .Select(group => new MenuItemViewModel() {
-                            Header = GetPhonemizerGroupHeader(group.Key),
-                            Items = group.OrderBy(factory => factory.tag).ThenBy(factory => factory.name)
-                                .Select(factory => new PhonemizerMenuItemViewModel(
-                                    factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
-                                .ToArray(),
-                        }));
-                    foreach (var factory in rest) {
-                        listed.Add(factory.type);
-                    }
+                // Classic UTAU: language groups directly under the menu
+                if (items.Count > 0) {
+                    items.Add(MenuLineSeparator());
                 }
+                items.AddRange(available.GroupBy(factory => factory.language)
+                    .OrderBy(group => group.Key)
+                    .Select(group => new MenuItemViewModel() {
+                        Header = GetPhonemizerGroupHeader(group.Key),
+                        Items = group.OrderBy(factory => factory.tag).ThenBy(factory => factory.name)
+                            .Select(factory => new PhonemizerMenuItemViewModel(factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand))
+                            .ToArray(),
+                    }));
             }
-
-            // 4) DiffSinger: same engine, but dedicated dsdict-*.yaml missing from voicebank
-            var unsupportedRemaining = unsupported
-                .Where(factory => !listed.Contains(factory.type))
-                .ToArray();
-            if (unsupportedRemaining.Length > 0) {
-                AddSeparatorIfNeeded();
-                items.Add(new MenuItemViewModel {
-                    Header = ThemeManager.GetString("tracks.phonemizer.unsupported"),
-                    IsEnabled = false,
-                    Height = 28,
-                });
-                items.AddRange(unsupportedRemaining.Select(factory => new PhonemizerMenuItemViewModel(
-                    factory, SelectPhonemizerCommand, null, AllSetPhonemizerCommand)));
-            }
-
             PhonemizerMenuItems = items.ToArray();
             this.RaisePropertyChanged(nameof(PhonemizerMenuItems));
         }
 
-        // Keeps the avatar column's width while there is no avatar to show.
-        private static Bitmap? emptyAvatar;
-        private static Bitmap EmptyAvatar => emptyAvatar ??= new RenderTargetBitmap(new PixelSize(1, 1));
-
         public void RefreshAvatar() {
-            var singer = track?.Singer;
-            if (singer == null) {
-                Avatar = EmptyAvatar;
+            if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) {
+                Avalonia.Threading.Dispatcher.UIThread.Post(RefreshAvatar);
                 return;
             }
-            // Cached bitmaps are shared, so they are never disposed here.
+            var singer = track?.Singer;
+            if (singer == null || singer.AvatarData == null) {
+                Avatar = null;
+                RefreshAvatarKind();
+                return;
+            }
+            // Decoding here used to scale a temporary bitmap nothing kept alive, and building many
+            // headers at once (Import Tracks, a track color change) could crash natively inside
+            // SkiaSharp. The shared cache decodes each singer's avatar once, off the UI thread,
+            // and keeps the source bitmap alive while scaling. Shared bitmaps must not be disposed.
             Avatar = SingerAvatarCache.Get(singer, bitmap => {
                 if (ReferenceEquals(track?.Singer, singer)) {
-                    Avatar = bitmap ?? EmptyAvatar;
+                    Avatar = bitmap;
                 }
-            }) ?? EmptyAvatar;
+            });
+            RefreshAvatarKind();
         }
 
         void UpdateTrackSettingsVisibility() {
@@ -710,7 +895,6 @@ namespace OpenUtau.App.ViewModels {
                     Pan = source.Pan,
                     TrackColor = source.TrackColor,
                     TrackExpressions = source.TrackExpressions.Select(exp => exp.Clone()).ToList(),
-                    ExpressionDefaultOverrides = OpenUtau.Core.Util.ExpressionDefaultResolver.CloneOverrides(source),
                 };
                 DocManager.Inst.ExecuteCmd(new AddTrackCommand(DocManager.Inst.Project, newTrack));
                 var parts = DocManager.Inst.Project.parts
@@ -750,7 +934,6 @@ namespace OpenUtau.App.ViewModels {
                     Pan = source.Pan,
                     TrackColor = source.TrackColor,
                     TrackExpressions = source.TrackExpressions.Select(exp => exp.Clone()).ToList(),
-                    ExpressionDefaultOverrides = OpenUtau.Core.Util.ExpressionDefaultResolver.CloneOverrides(source),
                 }));
             }
             DocManager.Inst.EndUndoGroup();

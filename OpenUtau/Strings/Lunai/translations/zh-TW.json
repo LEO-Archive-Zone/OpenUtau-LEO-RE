@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "顯示鏡頭路徑預覽",
   "prefs.playback.pitchfollow.threshold": "半音閾值",
   "prefs.playback.pitchfollow.verticalposition": "音符垂直位置",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger 音高局部重錄",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "在鋼琴捲軸上顯示聲學 F0 修補預覽",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "DiffSinger 清輔音 F0 內插（實驗性）",
   "prefs.shortcut.search.watermark": "依名稱或按鍵搜尋...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "開啟 Singer Hub",
   "workspace.panel.close": "關閉面板",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "算繪",
   "workspace.panel.view": "檢視",
-  "workspace.tracks": "音軌",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "音軌"
 }

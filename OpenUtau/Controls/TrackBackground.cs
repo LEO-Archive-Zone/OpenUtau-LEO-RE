@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Linq;
 using Avalonia;
@@ -12,6 +11,7 @@ using OpenUtau.Core;
 using OpenUtau.Core.Util;
 using ReactiveUI;
 using Avalonia.Threading;
+using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     class TrackBackground : TemplatedControl {
@@ -56,6 +56,18 @@ namespace OpenUtau.App.Controls {
                 o => o.PianoRollHighlightTrackNo,
                 (o, v) => o.PianoRollHighlightTrackNo = v);
 
+        public static readonly DirectProperty<TrackBackground, int?> PressedToneProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, int?>(
+                nameof(PressedTone),
+                o => o.PressedTone,
+                (o, v) => o.PressedTone = v);
+
+        public static readonly DirectProperty<TrackBackground, int?> PlayingToneProperty =
+            AvaloniaProperty.RegisterDirect<TrackBackground, int?>(
+                nameof(PlayingTone),
+                o => o.PlayingTone,
+                (o, v) => o.PlayingTone = v);
+
         public double TrackHeight {
             get => _trackHeight;
             private set => SetAndRaise(TrackHeightProperty, ref _trackHeight, value);
@@ -88,7 +100,21 @@ namespace OpenUtau.App.Controls {
             get => _pianoRollHighlightTrackNo;
             set => SetAndRaise(PianoRollHighlightTrackNoProperty, ref _pianoRollHighlightTrackNo, value);
         }
+        /// <summary>The key being clicked; lit up by the modern keys.</summary>
+        public int? PressedTone {
+            get => _pressedTone;
+            set => SetAndRaise(PressedToneProperty, ref _pressedTone, value);
+        }
+        /// <summary>The note being sung; lit up by both key styles.</summary>
+        public int? PlayingTone {
+            get => _playingTone;
+            set => SetAndRaise(PlayingToneProperty, ref _playingTone, value);
+        }
+        bool IsLit(int tone) => tone == PressedTone || tone == PlayingTone;
+        public static bool UseModernKeys => Preferences.Default.PianoKeyStyle == 1;
 
+        private int? _pressedTone;
+        private int? _playingTone;
         private double _trackHeight;
         private double _trackOffset;
         private bool _isPianoRoll;
@@ -98,73 +124,27 @@ namespace OpenUtau.App.Controls {
         private bool _showKeyScale;
         private int _pianoRollHighlightTrackNo = -1;
         const double KeyScaleLineOpacity = 0.5;
-        const double KeyScaleFadeMs = 200;
-        double _keyScaleOpacity;
-        double _keyScaleOpacityFrom;
-        double _keyScaleOpacityTarget;
-        long _keyScaleFadeStart;
-        bool _keyScaleFading;
-        /// <summary>True after visual-tree attach; only then do ShowKeyScale toggles fade.</summary>
-        bool _keyScaleFadeReady;
-        IBrush? cachedWhiteTintBrush;
-        Color cachedWhiteBase;
-        Color cachedWhiteCard;
-        IBrush? cachedBlackTintBrush;
-        Color cachedBlackBase;
-        Color cachedBlackAlt;
-        Color cachedBlackTrack;
 
         public TrackBackground() {
             MessageBus.Current.Listen<ThemeChangedEvent>()
-                .Subscribe(_ => {
-                    ClearTintBrushCache();
-                    RequestInvalidateVisual();
-                });
+                .Subscribe(_ => RequestInvalidateVisual());
             MessageBus.Current.Listen<PianorollRefreshEvent>()
-                .Subscribe(_ => {
-                    ClearTintBrushCache();
-                    RequestInvalidateVisual();
-                });
+                .Subscribe(_ => RequestInvalidateVisual());
         }
 
-        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
-            base.OnAttachedToVisualTree(e);
-            // Snap to the bound value once; user toggles after this always fade.
-            _keyScaleOpacity = _showKeyScale ? KeyScaleLineOpacity : 0;
-            _keyScaleOpacityTarget = _keyScaleOpacity;
-            _keyScaleFading = false;
-            _keyScaleFadeReady = true;
-        }
-
-        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) {
-            _keyScaleFadeReady = false;
-            _keyScaleFading = false;
-            base.OnDetachedFromVisualTree(e);
-        }
-
-        void ClearTintBrushCache() {
-            cachedWhiteTintBrush = null;
-            cachedBlackTintBrush = null;
-        }
+        static IBrush TrackAccentBrush =>
+            Application.Current?.FindResource("SelectedTrackAccentBrush") as ISolidColorBrush ?? ThemeManager.AccentBrush1;
 
         void RequestInvalidateVisual() {
             if (Dispatcher.UIThread.CheckAccess()) {
-                CoalescedInvalidate.Request(this);
+                InvalidateVisual();
             } else {
-                Dispatcher.UIThread.Post(() => CoalescedInvalidate.Request(this));
+                Dispatcher.UIThread.Post(InvalidateVisual);
             }
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
             base.OnPropertyChanged(change);
-            if (change.Property == ForegroundProperty ||
-                change.Property == BackgroundProperty ||
-                change.Property == PianoRollHighlightTrackNoProperty) {
-                ClearTintBrushCache();
-            }
-            if (change.Property == ShowKeyScaleProperty) {
-                StartKeyScaleFade(_showKeyScale ? KeyScaleLineOpacity : 0);
-            }
             if (change.Property == TrackHeightProperty ||
                 change.Property == TrackOffsetProperty ||
                 change.Property == ForegroundProperty ||
@@ -172,60 +152,10 @@ namespace OpenUtau.App.Controls {
                 change.Property == KeyProperty ||
                 change.Property == KeyIsMajorProperty ||
                 change.Property == ShowKeyScaleProperty ||
-                change.Property == PianoRollHighlightTrackNoProperty) {
-                CoalescedInvalidate.Request(this);
-            }
-        }
-
-        void StartKeyScaleFade(double target) {
-            _keyScaleOpacityTarget = target;
-            // Before attach (initial binding): keep opacity in sync without animating.
-            if (!_keyScaleFadeReady) {
-                _keyScaleOpacity = target;
-                _keyScaleFading = false;
-                return;
-            }
-            if (Preferences.Default.ReduceAnimations || !IsPianoRoll) {
-                _keyScaleOpacity = target;
-                _keyScaleFading = false;
-                CoalescedInvalidate.Request(this);
-                return;
-            }
-            if (Math.Abs(_keyScaleOpacity - target) < 0.001) {
-                _keyScaleOpacity = target;
-                _keyScaleFading = false;
-                return;
-            }
-            _keyScaleOpacityFrom = _keyScaleOpacity;
-            _keyScaleFadeStart = Stopwatch.GetTimestamp();
-            if (!_keyScaleFading) {
-                _keyScaleFading = true;
-                var topLevel = TopLevel.GetTopLevel(this);
-                if (topLevel == null) {
-                    _keyScaleOpacity = target;
-                    _keyScaleFading = false;
-                    CoalescedInvalidate.Request(this);
-                    return;
-                }
-                topLevel.RequestAnimationFrame(OnKeyScaleFadeFrame);
-            }
-        }
-
-        void OnKeyScaleFadeFrame(TimeSpan _) {
-            if (!_keyScaleFading) {
-                return;
-            }
-            double elapsedMs = (Stopwatch.GetTimestamp() - _keyScaleFadeStart) * 1000.0 / Stopwatch.Frequency;
-            double t = Math.Clamp(elapsedMs / KeyScaleFadeMs, 0, 1);
-            // Smoothstep ease
-            t = t * t * (3 - 2 * t);
-            _keyScaleOpacity = _keyScaleOpacityFrom + (_keyScaleOpacityTarget - _keyScaleOpacityFrom) * t;
-            CoalescedInvalidate.Request(this);
-            if (t < 1) {
-                TopLevel.GetTopLevel(this)?.RequestAnimationFrame(OnKeyScaleFadeFrame);
-            } else {
-                _keyScaleOpacity = _keyScaleOpacityTarget;
-                _keyScaleFading = false;
+                change.Property == PianoRollHighlightTrackNoProperty ||
+                change.Property == PressedToneProperty ||
+                change.Property == PlayingToneProperty) {
+                InvalidateVisual();
             }
         }
 
@@ -251,12 +181,16 @@ namespace OpenUtau.App.Controls {
                     degreeNames = Enumerable.Repeat("", 12).ToArray();
                     break;
             }
+            if (IsKeyboard && UseModernKeys) {
+                RenderModernKeys(context, degreeNames);
+                return;
+            }
             while (top < Bounds.Height) {
                 bool isAltTrack = IsAltTrack(track) ^ (ThemeManager.IsDarkMode && !IsKeyboard);
                 bool isCenterKey = IsKeyboard && IsCenterKey(track);
                 int tone = ViewConstants.MaxTone - 1 - track;
                 var musicalKey = new MusicalKey(Key, KeyIsMajor);
-                bool isScaleTone = IsPianoRoll && !IsKeyboard && _keyScaleOpacity > 0.01 && tone >= 0
+                bool isScaleTone = IsPianoRoll && !IsKeyboard && ShowKeyScale && tone >= 0
                     && KeySignatureHelper.IsInScale(tone, musicalKey);
                 var pianoRollBase = Background ?? ThemeManager.BackgroundBrush;
                 IBrush brush;
@@ -279,11 +213,16 @@ namespace OpenUtau.App.Controls {
                     brush,
                     null,
                     rowRect);
+                if (IsKeyboard && tone == PlayingTone) {
+                    using (context.PushOpacity(0.6)) {
+                        context.DrawRectangle(TrackAccentBrush, null, rowRect);
+                    }
+                }
                 if (isScaleTone) {
                     double centerY = top + TrackHeight / 2;
                     var lineStart = new Point(0, centerY);
                     var lineEnd = new Point(Bounds.Width, centerY);
-                    using (context.PushOpacity(_keyScaleOpacity)) {
+                    using (context.PushOpacity(KeyScaleLineOpacity)) {
                         context.DrawLine(ThemeManager.NoteBorderPenPressed, lineStart, lineEnd);
                     }
                 }
@@ -311,6 +250,170 @@ namespace OpenUtau.App.Controls {
             }
         }
 
+        public int PointToModernKey(Point point) => PianoKeyLayout.HitTest(
+            ViewConstants.MaxTone - (point.Y / TrackHeight + TrackOffset), point.X, Bounds.Width);
+
+        // Tall white keys with shorter black keys on top. The black keys are as high as their grid row.
+        void RenderModernKeys(DrawingContext context, string[] degreeNames) {
+            double width = Bounds.Width;
+            double blackWidth = PianoKeyLayout.BlackKeyWidth(width);
+            double ToY(double height) => Math.Floor((ViewConstants.MaxTone - height - TrackOffset) * TrackHeight + 1e-6);
+            int highest = Math.Min(ViewConstants.MaxTone - 1, ViewConstants.MaxTone - (int)Math.Floor(TrackOffset));
+            int lowest = Math.Max(0, ViewConstants.MaxTone - 2 - (int)Math.Ceiling(TrackOffset + Bounds.Height / TrackHeight));
+
+            var colors = ModernKeyColors.Resolve(Background);
+            using var clip = context.PushClip(new Rect(Bounds.Size));
+            context.DrawRectangle(colors.Gap, null, new Rect(Bounds.Size));
+            for (int tone = highest; tone >= lowest; tone--) {
+                if (MusicMath.IsBlackKey(tone)) {
+                    continue;
+                }
+                var (bottom, top) = PianoKeyLayout.WhiteKeySpan(tone);
+                double y = ToY(top);
+                var rect = new Rect(0, y, width - 1, ToY(bottom) - y - 1);
+                var brush = MusicMath.IsCenterKey(tone)
+                    ? (IsLit(tone) ? colors.CenterPressed : colors.Center)
+                    : (IsLit(tone) ? colors.WhitePressed : colors.White);
+                context.DrawRectangle(brush, null,
+                    new RoundedRect(rect, 0, 3, 3, 0));
+            }
+            for (int tone = highest; tone >= lowest; tone--) {
+                if (!MusicMath.IsBlackKey(tone)) {
+                    continue;
+                }
+                double y = ToY(tone + 1);
+                var rect = new Rect(0, y, blackWidth, ToY(tone) - y);
+                context.DrawRectangle(colors.Gap, null, new RoundedRect(rect, 0, 3, 3, 0));
+                context.DrawRectangle(IsLit(tone) ? colors.BlackPressed : colors.Black, null,
+                    new RoundedRect(rect.Deflate(new Thickness(0, 0, 1, 1)), 0, 2, 2, 0));
+            }
+            for (int tone = highest; tone >= lowest; tone--) {
+                bool isCenterKey = MusicMath.IsCenterKey(tone);
+                if (TrackHeight < 12 && !isCenterKey) {
+                    continue; // Zoomed far out: only the C names fit.
+                }
+                DrawModernKeyNames(context, tone, isCenterKey, degreeNames[mod(tone - Key, 12)],
+                    colors, width, blackWidth, ToY);
+            }
+        }
+
+        void DrawModernKeyNames(DrawingContext context, int tone, bool isCenterKey, string degreeName,
+            ModernKeyColors colors, double width, double blackWidth, Func<double, double> toY) {
+            bool isBlack = MusicMath.IsBlackKey(tone);
+            bool showName = isCenterKey || Preferences.Default.ShowPianoKeyNames;
+            var brush = isBlack ? colors.BlackName : isCenterKey ? colors.CenterName : colors.WhiteName;
+            bool showDegree = TrackHeight >= 12 && !string.IsNullOrEmpty(degreeName);
+            double fontSize = isBlack ? (showDegree ? 9 : 10) : TrackHeight < 12 ? 10 : 12;
+            var name = TextLayoutCache.Get(MusicMath.GetToneName(tone), brush, fontSize, isCenterKey);
+            // Level with the tone's own row, so the name points at the notes next to it.
+            double centerY = (toY(tone + 1) + toY(tone)) / 2;
+            if (!isBlack) {
+                // Very small keys: keep the name inside its key.
+                var (bottom, top) = PianoKeyLayout.WhiteKeySpan(tone);
+                double min = toY(top) + name.Height / 2;
+                double max = toY(bottom) - name.Height / 2;
+                centerY = min < max ? Math.Clamp(centerY, min, max) : (min + max) / 2;
+            }
+            double nameX = isBlack ? 4 : width - 5 - name.Width;
+            using var opacity = context.PushOpacity(isBlack || isCenterKey ? 1 : 0.75);
+            if (showName) {
+                name.Draw(context, new Point(Math.Floor(nameX), Math.Floor(centerY - name.Height / 2)));
+            }
+            if (!showDegree) {
+                return;
+            }
+            // On a white key it sits between two black keys, so it must not be higher than the row.
+            double degreeSize = isBlack ? fontSize : Math.Clamp(Math.Floor(TrackHeight * 0.75), 8, 12);
+            var degree = TextLayoutCache.Get(degreeName, brush, degreeSize);
+            double degreeX = 4;
+            if (isBlack) {
+                // Both names have to fit on the black key.
+                if (4 + name.Width + 3 + degree.Width + 3 > blackWidth) {
+                    degree = TextLayoutCache.Get(degreeName, brush, 8);
+                }
+                degreeX = blackWidth - 3 - degree.Width;
+            }
+            degree.Draw(context, new Point(Math.Floor(degreeX), Math.Floor(centerY - degree.Height / 2)));
+        }
+
+        /// <summary>
+        /// The theme's key colors made solid: themes may use transparent keys, which only works for
+        /// the legacy keys because those never overlap.
+        /// </summary>
+        sealed class ModernKeyColors {
+            public IBrush White = Brushes.White;
+            public IBrush WhitePressed = Brushes.White;
+            public IBrush WhiteName = Brushes.Black;
+            public IBrush Center = Brushes.White;
+            public IBrush CenterPressed = Brushes.White;
+            public IBrush CenterName = Brushes.Black;
+            public IBrush Black = Brushes.Black;
+            public IBrush BlackPressed = Brushes.Black;
+            public IBrush BlackName = Brushes.White;
+            public IBrush Gap = Brushes.Black;
+
+            public static ModernKeyColors Resolve(IBrush? background) {
+                var back = Flatten(SolidOf(background) ?? SolidOf(ThemeManager.BackgroundBrush) ?? Avalonia.Media.Colors.Black, Avalonia.Media.Colors.Black);
+                var (whiteLeft, whiteRight) = EndsOf(ThemeManager.WhiteKeyBrush, Avalonia.Media.Colors.White);
+                whiteLeft = Flatten(whiteLeft, back);
+                whiteRight = Flatten(whiteRight, back);
+                // C keys: the track color fade of the legacy keys.
+                var (centerLeft, centerRight) = EndsOf(ThemeManager.CenterKeyBrush, Avalonia.Media.Colors.White);
+                centerLeft = Flatten(centerLeft, back);
+                centerRight = Flatten(centerRight, back);
+                var black = Flatten(EndsOf(ThemeManager.BlackKeyBrush, Avalonia.Media.Colors.Black).right, back);
+                var blackName = ThemeManager.BlackKeyNameBrush;
+                if (Math.Abs(Luminance(black) - Luminance(whiteRight)) < 0.12) {
+                    // Both kinds of keys ended up alike on this theme.
+                    black = Color.FromRgb(0x2A, 0x2A, 0x2A);
+                    blackName = Brushes.White;
+                }
+                var accent = Flatten(SolidOf(TrackAccentBrush) ?? Avalonia.Media.Colors.Gray, back);
+                return new ModernKeyColors {
+                    White = Gradient(whiteLeft, whiteRight),
+                    WhitePressed = new SolidColorBrush(Lit(whiteRight, accent)),
+                    WhiteName = ThemeManager.WhiteKeyNameBrush,
+                    Center = Gradient(centerLeft, centerRight),
+                    CenterPressed = new SolidColorBrush(Lit(centerRight, accent)),
+                    CenterName = ThemeManager.CenterKeyNameBrush,
+                    Black = new SolidColorBrush(black),
+                    BlackPressed = new SolidColorBrush(Lit(black, accent)),
+                    BlackName = blackName,
+                    Gap = new SolidColorBrush(BlendColors(whiteRight, black, ThemeManager.IsDarkMode ? 0.8 : 0.4)),
+                };
+            }
+
+            static Color Lit(Color key, Color accent) {
+                var lit = BlendColors(key, accent, 0.6);
+                int change = Math.Abs(lit.R - key.R) + Math.Abs(lit.G - key.G) + Math.Abs(lit.B - key.B);
+                // Keys that already have the track color get lighter or darker instead.
+                return change >= 60 ? lit : BlendColors(key,
+                    Luminance(key) < 0.6 ? Avalonia.Media.Colors.White : Avalonia.Media.Colors.Black, 0.35);
+            }
+
+            static IBrush Gradient(Color left, Color right) => new LinearGradientBrush {
+                StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(left, 0), new GradientStop(right, 1) },
+            };
+
+            static Color? SolidOf(IBrush? brush) => brush is ISolidColorBrush solid
+                ? Color.FromArgb((byte)Math.Round(solid.Color.A * Math.Clamp(solid.Opacity, 0, 1)), solid.Color.R, solid.Color.G, solid.Color.B)
+                : null;
+
+            static (Color left, Color right) EndsOf(IBrush brush, Color fallback) {
+                if (brush is IGradientBrush gradient && gradient.GradientStops.Count > 0) {
+                    return (gradient.GradientStops[0].Color, gradient.GradientStops[gradient.GradientStops.Count - 1].Color);
+                }
+                var color = SolidOf(brush) ?? fallback;
+                return (color, color);
+            }
+
+            static Color Flatten(Color color, Color back) => BlendColors(back, color, color.A / 255.0);
+
+            static double Luminance(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+        }
+
         IBrush GetPianoRollWhiteKeyTintedBrush(IBrush backgroundBrush) {
             if (!IsPianoRoll
                 || !Preferences.Default.UseTrackColor
@@ -321,16 +424,7 @@ namespace OpenUtau.App.Controls {
                 || ThemeManager.WorkspaceCardBrush is not SolidColorBrush cardBrush) {
                 return backgroundBrush;
             }
-            if (cachedWhiteTintBrush != null
-                && cachedWhiteBase == backgroundColorBrush.Color
-                && cachedWhiteCard == cardBrush.Color) {
-                return cachedWhiteTintBrush;
-            }
-            cachedWhiteBase = backgroundColorBrush.Color;
-            cachedWhiteCard = cardBrush.Color;
-            cachedWhiteTintBrush = new SolidColorBrush(
-                BlendColors(backgroundColorBrush.Color, cardBrush.Color, 0.08));
-            return cachedWhiteTintBrush;
+            return new SolidColorBrush(BlendColors(backgroundColorBrush.Color, cardBrush.Color, 0.08));
         }
 
         IBrush GetPianoRollBlackKeyTintedBrush(IBrush backgroundBrush, IBrush altBrush) {
@@ -344,19 +438,9 @@ namespace OpenUtau.App.Controls {
                 || ThemeManager.NoteBrush is not SolidColorBrush trackBrush) {
                 return altBrush;
             }
-            if (cachedBlackTintBrush != null
-                && cachedBlackBase == backgroundColorBrush.Color
-                && cachedBlackAlt == altColorBrush.Color
-                && cachedBlackTrack == trackBrush.Color) {
-                return cachedBlackTintBrush;
-            }
-            cachedBlackBase = backgroundColorBrush.Color;
-            cachedBlackAlt = altColorBrush.Color;
-            cachedBlackTrack = trackBrush.Color;
-            cachedBlackTintBrush = new SolidColorBrush(BlendColors(
+            return new SolidColorBrush(BlendColors(
                 backgroundColorBrush.Color, altColorBrush.Color, trackBrush.Color,
                 0.75, 0.18, 0.07));
-            return cachedBlackTintBrush;
         }
 
         static Color BlendColors(Color baseColor, Color trackColor, double trackWeight) {

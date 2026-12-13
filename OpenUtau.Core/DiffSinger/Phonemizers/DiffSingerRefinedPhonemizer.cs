@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -208,8 +208,6 @@ namespace OpenUtau.Core.DiffSinger {
 
         // Abstract methods for customization
         protected virtual string GetDictionaryName() => "dsdict.yaml";
-        /// <summary>Dedicated dictionary file this phonemizer prefers (e.g. dsdict-en.yaml).</summary>
-        public string GetRequiredDictionaryFileName() => GetDictionaryName();
         public virtual string GetLangCode() => string.Empty;
         protected virtual IG2p LoadBaseG2p() => null;
         protected virtual string[] GetBaseG2pVowels() => new string[] { };
@@ -322,9 +320,9 @@ namespace OpenUtau.Core.DiffSinger {
             // Load linguistic model
             var linguisticModelPath = Path.Join(rootPath, dsConfig.linguistic);
             try {
-                var linguisticModelBytes = File.ReadAllBytes(linguisticModelPath);
-                linguisticHash = XXH64.DigestOf(linguisticModelBytes);
-                linguisticModel = new InferenceSession(linguisticModelBytes);
+                // LEO 0.3.83: hash by streaming, onnxruntime opens the file (see ModelFileHash).
+                linguisticHash = ModelFileHash.Of(linguisticModelPath);
+                linguisticModel = new InferenceSession(linguisticModelPath);
             } catch (Exception e) {
                 Log.Error(e, $"failed to load linguistic model from {linguisticModelPath}");
                 return false;
@@ -333,9 +331,8 @@ namespace OpenUtau.Core.DiffSinger {
             // Load duration model
             var durationModelPath = Path.Join(rootPath, dsConfig.dur);
             try {
-                var durationModelBytes = File.ReadAllBytes(durationModelPath);
-                durationHash = XXH64.DigestOf(durationModelBytes);
-                durationModel = new InferenceSession(durationModelBytes);
+                durationHash = ModelFileHash.Of(durationModelPath);
+                durationModel = new InferenceSession(durationModelPath);
             } catch (Exception e) {
                 Log.Error(e, $"failed to load duration model from {durationModelPath}");
                 return false;
@@ -1197,12 +1194,6 @@ namespace OpenUtau.Core.DiffSinger {
             }
 
             // Run linguistic model
-            DiffSingerOnnxExtras.FillMissingInputs(linguisticModel, linguisticInputs, new DiffSingerOnnxFillContext {
-                Tokens = tokens,
-                BlendLength = tokens.Length,
-                HiddenSize = dsConfig.hiddenSize,
-                MelBins = dsConfig.num_mel_bins,
-            });
             Onnx.VerifyInputNames(linguisticModel, linguisticInputs);
             var linguisticCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(linguisticHash, linguisticInputs)
@@ -1246,12 +1237,6 @@ namespace OpenUtau.Core.DiffSinger {
             }
 
             // Run duration model
-            DiffSingerOnnxExtras.FillMissingInputs(durationModel, durationInputs, new DiffSingerOnnxFillContext {
-                Tokens = tokens,
-                EncoderOut = encoder_out,
-                HiddenSize = dsConfig.hiddenSize,
-                MelBins = dsConfig.num_mel_bins,
-            });
             Onnx.VerifyInputNames(durationModel, durationInputs);
             var durationCache = Preferences.Default.DiffSingerTensorCache
                 ? new DiffSingerCache(durationHash, durationInputs)

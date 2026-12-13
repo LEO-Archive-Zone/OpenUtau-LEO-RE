@@ -176,57 +176,46 @@ namespace OpenUtau.App.Views {
                 selectedParts.Add(part);
             }
             this.fromStart = fromStart;
-            startEdges = selectedParts.ToDictionary(p => p, Edge);
         }
-
-        // Where each resized part's dragged edge was when the drag started.
-        readonly Dictionary<UPart, int> startEdges;
-        int Edge(UPart p) => fromStart ? p.position : p.End;
-
         public override void Update(IPointer pointer, Point point) {
             var project = DocManager.Inst.Project;
             var tracksVm = vm.TracksViewModel;
 
-            int edge;
             if (part is UVoicePart) {
                 tracksVm.PointToLineTick(point, out int left, out int right);
-                edge = fromStart ? left : right;
-            } else {
-                edge = tracksVm.PointToTick(point);
-            }
-            // How much longer the parts should be than at the start of the drag.
-            int lengthening = fromStart ? startEdges[part] - edge : edge - startEdges[part];
-            // Each part goes as far as its own limits allow, so a part that can't shrink any more
-            // doesn't hold back the others. Measuring from the start of the drag keeps the other
-            // parts from going further on each pointer move while the dragged part is held.
-            foreach (var p in selectedParts) {
-                int done = fromStart ? startEdges[p] - p.position : p.End - startEdges[p];
-                int deltaDuration = ClampDelta(project, p, lengthening - done);
-                if (deltaDuration == 0) {
-                    continue;
+                int deltaDuration = this.fromStart
+                    ? part.position - left
+                    : right - part.End;
+                if (deltaDuration < 0) {
+                    int maxDurReduction = selectedParts.Min(p => fromStart ? p.GetMaxPosiTick(project) - p.position : p.Duration - p.GetMinDurTick(project));
+                    deltaDuration = Math.Max(deltaDuration, -maxDurReduction);
                 }
-                if (p is UVoicePart voicePart) {
+                if (deltaDuration == 0) {
+                    return;
+                }
+                foreach (UVoicePart voicePart in selectedParts.Where(part => part is UVoicePart)) {
                     DocManager.Inst.ExecuteCmd(new ResizeVoicePartCommand(project, voicePart, deltaDuration, fromStart));
-                } else if (p is UWavePart wavePart) {
+                }
+            } else if (part is UWavePart) {
+                int newPos = tracksVm.PointToTick(point);
+                int deltaDuration = this.fromStart
+                    ? part.position - newPos
+                    : newPos - part.End;
+                var selectedWaveParts = selectedParts.Select(part => (UWavePart)part);
+                if (deltaDuration < 0) {
+                    int maxDurReduction = selectedWaveParts.Min(p => fromStart ? p.GetMaxPosiTick(project) - p.position : p.Duration - p.GetMinDurTick(project));
+                    deltaDuration = Math.Max(deltaDuration, -maxDurReduction);
+                } else if (deltaDuration > 0) {
+                    int maxDurExtension = selectedWaveParts.Min(p => fromStart ? Math.Min(p.skip, p.position) : p.trim);
+                    deltaDuration = Math.Min(deltaDuration, maxDurExtension);
+                }
+                if (deltaDuration == 0) {
+                    return;
+                }
+                foreach (UWavePart wavePart in selectedWaveParts) {
                     DocManager.Inst.ExecuteCmd(new ResizeWavePartCommand(project, wavePart, deltaDuration, fromStart));
                 }
             }
-        }
-
-        // Limits a change in a part's length to what the part allows.
-        int ClampDelta(UProject project, UPart p, int deltaDuration) {
-            if (deltaDuration < 0) {
-                int maxDurReduction = fromStart
-                    ? p.GetMaxPosiTick(project) - p.position
-                    : p.Duration - p.GetMinDurTick(project);
-                // A part already at or past its limit stays as it is, rather than growing.
-                return Math.Max(deltaDuration, -Math.Max(0, maxDurReduction));
-            }
-            if (p is UWavePart wavePart) {
-                return Math.Min(deltaDuration, fromStart ? Math.Min(wavePart.skip, wavePart.position) : wavePart.trim);
-            }
-            // A part can't start before the project start.
-            return fromStart ? Math.Min(deltaDuration, p.position) : deltaDuration;
         }
     }
 
@@ -278,6 +267,31 @@ namespace OpenUtau.App.Views {
         }
     }
 
+    /// <summary>
+    /// Dragging the handle of the piano roll viewport indicator on the open part
+    /// scrolls the piano roll.
+    /// </summary>
+    class PianoRollViewportDragState : PartEditState {
+        private readonly NotesViewModel notesVm;
+        private double startTickOffset;
+
+        public PianoRollViewportDragState(Control control, MainWindowViewModel vm, NotesViewModel notesVm) : base(control, vm) {
+            this.notesVm = notesVm;
+        }
+        public override void Begin(IPointer pointer, Point point) {
+            pointer.Capture(control);
+            startPoint = point;
+            startTickOffset = notesVm.TickOffset;
+        }
+        public override void End(IPointer pointer, Point point) {
+            pointer.Capture(null);
+        }
+        public override void Update(IPointer pointer, Point point) {
+            double deltaTicks = (point.X - startPoint.X) / vm.TracksViewModel.TickWidth;
+            notesVm.TickOffset = Math.Clamp(startTickOffset + deltaTicks, 0, notesVm.HScrollBarMax);
+        }
+    }
+
     class PartPanningState : PartEditState {
         public override MouseButton MouseButton => MouseButton.Middle;
         public PartPanningState(Control control, MainWindowViewModel vm) : base(control, vm) { }
@@ -300,17 +314,27 @@ namespace OpenUtau.App.Views {
 
     class PartViewportScrollState : PartEditState {
         readonly NotesViewModel notesVm;
+        readonly PartControl partControl;
+        double startLocalX;
         double startTickOffset;
 
         public PartViewportScrollState(
-            Control control, MainWindowViewModel vm, NotesViewModel notesVm)
+            Control control, MainWindowViewModel vm, NotesViewModel notesVm, PartControl partControl)
             : base(control, vm) {
             this.notesVm = notesVm;
+            this.partControl = partControl;
         }
 
-        public override void Begin(IPointer pointer, Point point) {
+        Point CanvasToPartLocal(Point canvasPoint) {
+            var topLeft = partControl.TranslatePoint(new Point(0, 0), control)
+                ?? new Point(Canvas.GetLeft(partControl), Canvas.GetTop(partControl));
+            return canvasPoint - topLeft;
+        }
+
+        public override void Begin(IPointer pointer, Point canvasPoint) {
             pointer.Capture(control);
-            startPoint = point;
+            var local = CanvasToPartLocal(canvasPoint);
+            startLocalX = local.X;
             startTickOffset = notesVm.TickOffset;
         }
 
@@ -318,9 +342,10 @@ namespace OpenUtau.App.Views {
             pointer.Capture(null);
         }
 
-        public override void Update(IPointer pointer, Point point) {
-            double deltaTicks = (point.X - startPoint.X) / vm.TracksViewModel.TickWidth;
-            notesVm.TickOffset = notesVm.ClampTickOffset(startTickOffset + deltaTicks);
+        public override void Update(IPointer pointer, Point canvasPoint) {
+            var local = CanvasToPartLocal(canvasPoint);
+            double deltaTicks = (local.X - startLocalX) / vm.TracksViewModel.TickWidth;
+            notesVm.TickOffset = Math.Clamp(startTickOffset + deltaTicks, 0, notesVm.HScrollBarMax);
         }
     }
 }

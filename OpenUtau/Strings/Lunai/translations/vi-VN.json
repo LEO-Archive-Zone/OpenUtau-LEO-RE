@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "Hiện xem trước đường camera",
   "prefs.playback.pitchfollow.threshold": "Ngưỡng nửa cung",
   "prefs.playback.pitchfollow.verticalposition": "Vị trí dọc của nốt",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger tái tạo cao độ cục bộ",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "Hiện xem trước vá F0 acoustic trên piano roll",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "Nội suy F0 phụ âm vô thanh DiffSinger (thử nghiệm)",
   "prefs.shortcut.search.watermark": "Tìm theo tên hoặc phím...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Mở Singer Hub",
   "workspace.panel.close": "Đóng bảng",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "Kết xuất",
   "workspace.panel.view": "Xem",
-  "workspace.tracks": "Track",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "Track"
 }

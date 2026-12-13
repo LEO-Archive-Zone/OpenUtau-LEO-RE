@@ -216,6 +216,7 @@
   "prefs.playback.pitchfollow.showpath": "Afficher l’aperçu du trajet de caméra",
   "prefs.playback.pitchfollow.threshold": "Seuil en demi-tons",
   "prefs.playback.pitchfollow.verticalposition": "Position verticale de la note",
+  "prefs.rendering.diffsingerpitchlocalretaking": "DiffSinger Pitch Local Retaking",
   "prefs.rendering.diffsingershowacousticf0patchpreview": "Afficher l’aperçu du correctif F0 acoustique sur le piano roll",
   "prefs.rendering.diffsingerunvoicedconsonantacousticf0interpolate": "DiffSinger : interpolation F0 des consonnes sourdes (expérimental)",
   "prefs.shortcut.search.watermark": "Rechercher par nom ou touche...",
@@ -327,7 +328,7 @@
   "welcome.singerhub.open": "Ouvrir Singer Hub",
   "workspace.panel.close": "Fermer le panneau",
   "workspace.panel.expressions": "Project Expressions",
-  "workspace.panel.expressions.defaultcolor": "Default voice color for new notes",
+  "workspace.panel.expressions.defaultcolor": "Default color",
   "workspace.panel.expressions.openinexppanel": "Open in expression panel",
   "workspace.panel.expressions.parameters": "Parameters",
   "workspace.panel.expressions.resettooltip": "Right click to reset to the built-in default",
@@ -349,9 +350,5 @@
   "workspace.panel.expressions.voicecolors": "Voice colors",
   "workspace.panel.render": "Rendu",
   "workspace.panel.view": "Affichage",
-  "workspace.tracks": "Pistes",
-  "progress.stoprender": "Stop current render",
-  "progress.diffsinger.loading.vocoder": "loading vocoder…",
-  "progress.diffsinger.loading.acoustic": "loading acoustic model…",
-  "progress.diffsinger.loading.variance": "loading variance model…"
+  "workspace.tracks": "Pistes"
 }

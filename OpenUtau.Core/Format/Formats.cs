@@ -1,3 +1,4 @@
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -56,16 +57,22 @@ namespace OpenUtau.Core.Format {
         /// </summary>
         /// <param name="files">Names of the files to be loaded</param>
         /// <param name="options">Format-specific import options (used for SVP)</param>
-        /// <param name="forceOpenNewer">Open .ustx even when ustx_version is newer than this build.</param>
-        public static UProject? ReadProject(string[] files, ProjectImportOptions? options = null, bool forceOpenNewer = false){
+        public static UProject? ReadProject(string[] files, ProjectImportOptions? options = null){
             if (files.Length < 1) {
                 return null;
             }
             ProjectFormats format = DetectProjectFormat(files[0]);
             UProject? project = null;
+            var lines = new List<string>();
+            using (var reader = new StreamReader(files[0])) {
+                for (int i = 0; i < 10 && !reader.EndOfStream; ++i) {
+                    lines.Add(reader.ReadLine());
+                }
+            }
+            string contents = string.Join("\n", lines);
             switch (format) {
                 case ProjectFormats.Ustx:
-                    project = Ustx.Load(files[0], forceOpenNewer);
+                    project = Ustx.Load(files[0]);
                     break;
                 case ProjectFormats.Vsq3:
                 case ProjectFormats.Vsq4:
@@ -96,9 +103,8 @@ namespace OpenUtau.Core.Format {
         /// Load project from files.
         /// </summary>
         /// <param name="files">Names of the files to be loaded</param>
-        /// <param name="forceOpenNewer">Open .ustx even when ustx_version is newer than this build.</param>
-        public static void LoadProject(string[] files, ProjectImportOptions? options = null, bool forceOpenNewer = false) {
-            UProject project = ReadProject(files, options, forceOpenNewer);
+        public static void LoadProject(string[] files, ProjectImportOptions? options = null) {
+            UProject project = ReadProject(files, options);
             if (project != null) {
                 DocManager.Inst.ExecuteCmd(new LoadProjectNotification(project));
             }
@@ -110,7 +116,7 @@ namespace OpenUtau.Core.Format {
         /// </summary>
         /// <param name="files">Names of the files to be loaded</param>
         /// <returns></returns>
-        public static UProject[] ReadProjects(string[] files, ProjectImportOptions? options = null, bool forceOpenNewer = false){
+        public static UProject[] ReadProjects(string[] files, ProjectImportOptions? options = null){
             if (files == null || files.Length < 1) {
                 return new UProject[0];
             }
@@ -118,7 +124,7 @@ namespace OpenUtau.Core.Format {
                 .Select(file => {
                     var format = DetectProjectFormat(file);
                     var fileOptions = format == ProjectFormats.Svp ? options : null;
-                    return ReadProject(new string[] { file }, fileOptions, forceOpenNewer);
+                    return ReadProject(new string[] { file }, fileOptions);
                 })
                 .Where(p => p != null)
                 .Cast<UProject>()
@@ -145,6 +151,27 @@ namespace OpenUtau.Core.Format {
         }
 
         /// <summary>
+        /// Whether imported tracks take the next Twilight colors (when "Cycle Twilight track colors"
+        /// is on). UST, MIDI, VSQx, SVP, MusicXML and ufdata files carry no OpenUtau track colors,
+        /// so their tracks are always recolored. A USTX keeps its colors only when its tracks have
+        /// different colors: someone picked them. All the same color is the old one-color default.
+        /// </summary>
+        public static bool ShouldRecolorImportedTracks(UProject loaded) {
+            if (Util.Preferences.Default != null && !Util.Preferences.Default.CycleTwilightTrackColors) {
+                return false;
+            }
+            bool isUstx = !string.IsNullOrEmpty(loaded.FilePath) &&
+                loaded.FilePath.EndsWith(".ustx", StringComparison.OrdinalIgnoreCase);
+            if (!isUstx) {
+                return true;
+            }
+            return loaded.tracks
+                .Select(t => t.TrackColor ?? string.Empty)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count() <= 1;
+        }
+
+        /// <summary>
         /// Import tracks from files to the current existing editing project.
         /// </summary>
         /// <param name="project">The current existing editing project</param>
@@ -164,8 +191,14 @@ namespace OpenUtau.Core.Format {
                         project.expressions.Add(abbr, descriptor);
                     }
                 }
+                bool recolor = ShouldRecolorImportedTracks(loaded);
                 foreach (var track in loaded.tracks) {
                     track.TrackNo = project.tracks.Count;
+                    if (recolor) {
+                        // Continue the palette from where the project left off, instead of every
+                        // imported file starting again at the first color.
+                        track.TrackColor = Util.Preferences.ResolveDefaultTrackColor(track.TrackNo);
+                    }
                     project.tracks.Add(track);
                 }
                 foreach (var part in loaded.parts) {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using OpenUtau.Core.Util;
 using WanaKanaNet;
 
 namespace OpenUtau.Core.Format {
@@ -131,7 +132,7 @@ namespace OpenUtau.Core.Format {
     static string ApplyJapanese(string lyric, JapaneseLyricsConversionMode mode) {
       return mode switch {
         JapaneseLyricsConversionMode.RomajiToHiragana => ToHiragana(lyric),
-        JapaneseLyricsConversionMode.HiraganaToRomaji => WanaKana.ToRomaji(lyric),
+        JapaneseLyricsConversionMode.HiraganaToRomaji => KanaRomaji.ToRomaji(lyric),
         _ => lyric,
       };
     }

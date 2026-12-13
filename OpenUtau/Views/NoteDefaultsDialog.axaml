@@ -6,6 +6,7 @@
         xmlns:c="using:OpenUtau.Controls"
         xmlns:ac="using:OpenUtau.App.Controls"
         mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="560"
+        x:DataType="vm:NoteDefaultsViewModel"
         x:Class="OpenUtau.App.Views.NoteDefaultsDialog"
         Icon="/Assets/open-utau.ico"
         Title="{DynamicResource pianoroll.menu.notedefaults}"
@@ -14,11 +15,8 @@
   <Window.Resources>
     <vm:CultureNameConverter x:Key="cultureNameConverter"/>
   </Window.Resources>
-  <Grid Margin="{Binding $parent.WindowDecorationMargin}">
-    <ScrollViewer Classes="workspaceScroll workspaceDockPanelScroll"
-                  HorizontalScrollBarVisibility="Disabled"
-                  VerticalScrollBarVisibility="Auto"
-                  AllowAutoHide="False">
+  <Grid Margin="{Binding $parent[Window].WindowDecorationMargin}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible">
       <StackPanel Margin="5">
           <HeaderedContentControl Classes="groupbox" Header="{DynamicResource notedefaults.lyric}">
               <StackPanel>
@@ -39,7 +37,7 @@
                       <ac:WorkspacePanelComboBox Grid.Column="2" Classes="workspacePanelCombo" ItemsSource="{Binding PortamentoPresets}"
                       SelectedItem="{Binding ApplyPortamentoPreset}" HorizontalAlignment="Stretch"/>
                       <Button Grid.Column="4" Content="{DynamicResource button.save}"
-                      HorizontalAlignment="Stretch" Classes="dialogPrimary" Click="OnSavePortamentoPreset"
+                      HorizontalAlignment="Stretch" Click="OnSavePortamentoPreset"
                       ToolTip.Tip="{DynamicResource notedefaults.preset.save.tooltip}"/>
                       <Button Grid.Column="6" Content="{DynamicResource button.remove}"
                       HorizontalAlignment="Stretch" Command="{Binding RemoveAppliedPortamentoPreset}"
@@ -77,7 +75,7 @@
                       <ac:WorkspacePanelComboBox Grid.Column="2" Classes="workspacePanelCombo" ItemsSource="{Binding VibratoPresets}"
                       SelectedItem="{Binding ApplyVibratoPreset}" HorizontalAlignment="Stretch" />
                       <Button Grid.Column="4" Content="{DynamicResource button.save}"
-                      HorizontalAlignment="Stretch" Classes="dialogPrimary" Click="OnSaveVibratoPreset"
+                      HorizontalAlignment="Stretch" Click="OnSaveVibratoPreset"
                       ToolTip.Tip="{DynamicResource notedefaults.preset.save.tooltip}"/>
                       <Button Grid.Column="6" Content="{DynamicResource button.remove}"
                       HorizontalAlignment="Stretch" Command="{Binding RemoveAppliedVibratoPreset}"

@@ -197,18 +197,15 @@ namespace OpenUtau.Core.Pipeline {
             return string.Join("\n", lines);
         }
 
-        // Recorded against the fork's live-document RenderPhrase.FromPart
-        // implementation. These differ from upstream's golden values because the
-        // fork mixes the phoneme blend target into the phone hash, vocoder pitch /
-        // mouth opening / af0z into the phrase post-effect hash, and Smart-merge
-        // seam/context fields into the phrase hash (even when seams are off).
+        // Recorded against the original live-document RenderPhrase.FromPart
+        // implementation, before the snapshot migration.
         const string GoldenHashes =
-            "p 1033cd2db1d1488e 7ff3f897e645d1ed 960 1920\n" +
-            "h 72c43b32463b2a44 0 480\n" +
-            "h ff87ee6436e77ece 480 960\n" +
-            "p 458ce17af93d15ce 0fdd0adc2c2c17b8 2160 2880\n" +
-            "h c3d4609f12365b58 0 480\n" +
-            "h 975cd2f969187c56 480 720";
+            "p 421f4de410612c9f dad0a5c0a538bf0d 960 1920\n" +
+            "h 4b02f6dc1b7b8bc0 0 480\n" +
+            "h 2c4217fa2a280880 480 960\n" +
+            "p e396531782f1541c 28f9028f145623b8 2160 2880\n" +
+            "h 0838e47bf75d4e71 0 480\n" +
+            "h 5841af07ae5785eb 480 720";
 
         [Fact]
         public void SnapshotPathProducesIdenticalHashes() {

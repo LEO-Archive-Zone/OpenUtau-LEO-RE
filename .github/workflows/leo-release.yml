@@ -10,6 +10,7 @@
 #
 # It only uses the GitHub command line tool that is already on the runner:
 # no outside actions, no secrets, nothing is built here.
+# It runs only in LEO-Archive-Zone/OpenUtau-LEO-RE (see "if:" below).
 
 name: LEO release (bot)
 
@@ -29,6 +30,9 @@ permissions:
 
 jobs:
   draft-release:
+    # Only in the public repository. In any other copy (for example the private
+    # working repo) the job is skipped, so nothing is made and no minutes are used.
+    if: github.repository == 'LEO-Archive-Zone/OpenUtau-LEO-RE'
     runs-on: ubuntu-latest
     steps:
       - name: Make the draft release
